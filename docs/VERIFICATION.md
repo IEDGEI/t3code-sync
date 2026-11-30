@@ -1,5 +1,33 @@
 # Release verification
 
+## 1.3.0 macOS preview
+
+Release target: `v1.3.0-preview`. Validation date: 2026-12-01 (KST).
+
+Native Intel macOS 15 CI with Python 3.12.10 and Node 24.15.0 passed all 63 applicable tests (81 discovered, 18 platform-specific skips). The suite exercises executable/helper identity, open database handles, stale/malformed/ambiguous server PIDs, restricted process inspection, cross-process locks, renamed app bundles, Unicode/space/shell-special-character paths, extracted-ZIP permissions, preview/schema refusal without writes, installation/reinstallation/removal, unrelated-item preservation, local code-signature verification and actual Launch Services (`open`) activation of the generated AppleScript app. That app imported two messages before launching a disposable executable with the intended `T3CODE_HOME`; a second apply added no duplicates.
+
+The first native run exposed that Apple's older `lsof -Fp` also emits descriptor records. The parser now accepts those records while rejecting malformed inventories; running-database checks and actual launcher tests pass after this correction.
+
+Windows CI (Python 3.9/3.12) and Ubuntu Linux CI passed their applicable regression suites. Local Windows with Python 3.9 / Node 24.15 also passed 59 applicable tests (22 skips). Compilation, JavaScript syntax, public archive contents, executable ZIP permissions and internal/external checksums were checked.
+
+### Actual T3 on Intel macOS
+
+The official `T3-Code-0.1.9-x64.zip` desktop distribution was verified against its official GitHub release asset SHA-256 (`6585ed6ececd9ca9312798a1e3a6fc6d7e087be4535bad6f478c4cb7f472c69b`). Its bundled executable and CLI were run natively using upstream's `ELECTRON_RUN_AS_NODE` entry point, with isolated data and synthetic Codex transcripts. No user conversation database or provider/model turn was used.
+
+- The database created by the actual Mac server matched migration 81 and the unchanged schema fingerprint `0adb585032548396648a76542b93c8415ce075fbe9063be34948ffe4f04f5c50`.
+- Preview planned two messages; apply imported them; the next apply returned `up_to_date`.
+- The source transcript SHA-256 remained unchanged. Both the database and pre-update backup passed `PRAGMA integrity_check`.
+- After restarting the actual server, official `thread list --json` and `thread show --json` returned the imported conversation and its answer.
+- With the server running, the updater returned `deferred_t3_running`.
+
+Reproduction: `scripts/verify_macos_t3.py` (opt-in; accepts an official standalone binary or a desktop executable with `--entry`). The Mac workflow downloads official T3 into disposable runner storage; no T3 binary is redistributed in our packages.
+
+### Apple Silicon and remaining limits
+
+Apple Silicon CI is configured for native macOS 26, including the official T3 0.1.9 Darwin ARM64 standalone server. Its final result is pending runner assignment; Intel results alone do not establish Apple Silicon acceptance.
+
+Actual T3 window rendering, Finder/Gatekeeper/Dock behavior on a user's Mac, physical hardware, Rosetta, all macOS versions, sandboxed distributions and real launchd-service deployments are not certified by these checks. Launch Services was exercised with our generated app and a disposable target; actual T3 validation used its backend/CLI. No claim is made about other T3 schemas. Follow [the Mac guide](MACOS.md) to check a real user installation.
+
 ## 1.2.0 Linux preview
 
 Release target: `v1.2.0-preview`. Validation date: 2026-12-01 (KST).

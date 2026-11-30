@@ -2,9 +2,9 @@
 
 Import missing Codex chats and refresh existing history in matching T3 projects before launch.
 
-[한국어 안내](README.ko.md) · [Windows / Linux downloads](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.2.0-preview) · [Linux guide](docs/LINUX.md) · [Recovery](docs/RECOVERY.md)
+[한국어 안내](README.ko.md) · [Windows / Linux / macOS downloads](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview) · [Linux guide](docs/LINUX.md) · [macOS guide](docs/MACOS.md) · [Recovery](docs/RECOVERY.md)
 
-**1.2.0 adds a Linux preview.** Windows and Linux target T3 Code **0.1.9**, database migration **81** and a specific schema fingerprint. Other schemas are rejected before writing. See [verification scope](docs/VERIFICATION.md); macOS remains unsupported. This is an independent community tool, unaffiliated with T3 Tools or OpenAI.
+**1.3.0 adds a macOS preview.** Windows, Linux and macOS target T3 Code **0.1.9**, database migration **81** and a specific schema fingerprint. Other schemas are rejected before writing. See [verification scope](docs/VERIFICATION.md). Native Mac checks and remaining GUI limits are recorded there. This is an independent community tool, unaffiliated with T3 Tools or OpenAI.
 
 ## The problem
 
@@ -23,7 +23,7 @@ Requirements:
 
 **Use Node.js 24.15 or newer for the tested runtime.** A version number alone is insufficient: stock Node 22.13 lacks FTS5 and is rejected by the installer's capability check.
 
-1. Download **T3-Codex-AutoSync-Windows.zip** from the [preview release](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.2.0-preview).
+1. Download **T3-Codex-AutoSync-Windows.zip** from the [preview release](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview).
 2. Extract the archive, then run **Install.cmd**. Review the source before running it. Windows may display a warning because these scripts are unsigned.
 3. The installer finds the local executables, checks the database schema, and **automatically creates a desktop shortcut named T3 Code (Auto Sync)**. You do not need to create it yourself. It does not download dependencies or modify the T3 database.
 4. **Wait for Codex to finish its final reply**, fully exit T3, then reopen it using **T3 Code (Auto Sync)** from the desktop.
@@ -65,7 +65,7 @@ Optional installer arguments: `-PythonExe`, `-NodeExe`, `-T3Home`, `-CodexHome`,
 
 ## Install on Linux
 
-Download **T3-Codex-AutoSync-Linux.tar.gz** from the [1.2.0 preview release](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.2.0-preview). With Python 3.9+, Node.js 22.13+ and compatible T3/Codex data already available, extract it and run:
+Download **T3-Codex-AutoSync-Linux.tar.gz** from the [1.3.0 preview release](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview). With Python 3.9+, Node.js 22.13+ and compatible T3/Codex data already available, extract it and run:
 
 ```sh
 cd T3-Codex-AutoSync-Linux
@@ -76,6 +76,20 @@ sh Install.sh --t3-exe /absolute/path/to/T3.AppImage
 Use your actual AppImage, unpacked desktop executable or standalone `t3` binary. The installer creates **T3 Code (Auto Sync)** in your applications menu. Original launchers remain unchanged. Use `--desktop-dir /path/to/Desktop` for an additional desktop file. Wait for Codex's final reply, fully stop T3, then launch the new entry. Re-run the installer to upgrade.
 
 Linux uses `/proc` process/server checks, a nonblocking file lock and case-sensitive project matching. The Linux and T3 processes must run as the same user in the same PID namespace. See the [Linux guide](docs/LINUX.md) for custom arguments/data paths, uninstall instructions and packaging limitations.
+
+## Install on macOS
+
+Download **T3-Codex-AutoSync-macOS.zip** from the [preview release](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview). Install Python 3.9+ and Node.js **24.15+**, initialize T3 and add your projects. After extracting the ZIP, run in Terminal (use your actual T3 app name):
+
+```sh
+cd /path/to/T3-Codex-AutoSync-macOS
+sh Install.command --t3-app '/Applications/T3 Code (Beta).app' --preview
+sh Install.command --t3-app '/Applications/T3 Code (Beta).app'
+```
+
+The installer automatically creates **T3 Code (Auto Sync).app** in `~/Applications` and a Desktop link. **Codex final reply finishes → quit T3 completely with ⌘Q, including its server → open the new Auto Sync app**. Original T3/Dock icons remain unchanged. Re-run the installer to upgrade; the extracted download can be deleted after installation.
+
+Use `--install-dir /your/path` to choose the program location. See the [macOS guide](docs/MACOS.md) for runtime discovery, custom data paths, unsigned scripts, removal and a short check on your own Mac. The generated launcher is locally ad-hoc signed, not notarized.
 
 ## How it works
 
@@ -112,7 +126,7 @@ After a first scan, a compressed private cache stores selected records and a byt
 
 ## Status, backups and removal
 
-Windows defaults (Linux uses the corresponding `~/.t3/` paths):
+Windows defaults (Linux and macOS use the corresponding `~/.t3/` paths):
 
 - Program: `%USERPROFILE%\.t3\tools\codex-autosync`
 - Status and backups: `%USERPROFILE%\.t3\codex-autosync`
@@ -128,7 +142,7 @@ Backups and caches contain private conversation data. Do not upload them. The ca
 
 No third-party Python or npm packages are required.
 
-Source code lives in `src/`, installation and packaging scripts in `scripts/`, synthetic tests in `tests/`, and supporting documentation in `docs/`. From a source checkout, run `scripts\Install.cmd` on Windows or `sh scripts/Install.sh` on Linux. Release archives keep their installer at the top.
+Source code lives in `src/`, installation and packaging scripts in `scripts/`, synthetic tests in `tests/`, and supporting documentation in `docs/`. From a source checkout, run `scripts\Install.cmd` on Windows, `sh scripts/Install.sh` on Linux or `sh scripts/Install.command` on macOS. Release archives keep their installer at the top.
 
 ```powershell
 python -m unittest discover -s tests -p "test_*.py" -v
@@ -138,7 +152,7 @@ node --check scripts/check-runtime.cjs
 python scripts/build_package.py --platform all
 ```
 
-The database tests use a schema-only T3 fixture and synthetic messages. Installer tests use isolated temporary directories; Linux launch tests use disposable helper executables. Windows and Linux CI run the applicable platform tests. Distribution builders package only the public allowlists.
+The database tests use a schema-only T3 fixture and synthetic messages. Installer tests use isolated temporary directories; Linux launch tests use disposable helper executables. Windows, Linux and native Intel/Apple Silicon macOS CI run the applicable platform tests. Distribution builders package only the public allowlists.
 
 The generated `config.json` is local and ignored by Git. After installation:
 

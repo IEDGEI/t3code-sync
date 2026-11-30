@@ -1,6 +1,6 @@
 # Contributing
 
-This preview supports Windows and Linux with one T3 database schema. Platform claims must be backed by platform-specific tests and real T3 validation; record limitations in VERIFICATION.md. macOS is not supported yet.
+This preview supports Windows, Linux and macOS with one T3 database schema. Platform claims must be backed by platform-specific tests and real T3 validation; record limitations in VERIFICATION.md. macOS preview checks include native Intel and Apple Silicon runners; see the verification limits.
 
 Run all tests and the package builder before opening a change:
 

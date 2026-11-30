@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0 — macOS preview added
+
+- Add a macOS installer with app-bundle discovery, explicit custom paths, read-only preview, upgrades and owned-file uninstall.
+- Generate a locally ad-hoc-signed AppleScript application in `~/Applications` and a Desktop link automatically. Preserve original T3 apps and Dock entries.
+- Check native executable identities, selected app/helper bundles, recorded runtime PIDs and open database handles; refuse writes on ambiguous or restricted inspection.
+- Package a Mac ZIP with executable `Install.command`, LF line endings and public allowlists/checksums.
+- Add native Intel/Apple Silicon macOS CI, real Launch Services activation tests and opt-in acceptance with the official T3 0.1.9 Apple Silicon server. Keep the pinned migration/schema unchanged.
+- Document Mac installation, custom locations, complete app/server exit and checks on a user's own Mac. See VERIFICATION.md for actual results and GUI limitations.
+
 ## 1.2.0 — Windows and Linux preview
 
 - Add a Linux installer/uninstaller, application-menu entry and optional desktop entry, with explicit executable arguments and custom data paths.

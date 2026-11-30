@@ -7,7 +7,7 @@ body:
   - type: input
     id: versions
     attributes:
-      label: Windows, T3, Python and Node.js versions
+      label: OS/architecture, T3, Python and Node.js versions
     validations:
       required: true
   - type: textarea

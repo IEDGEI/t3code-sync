@@ -1,27 +1,19 @@
-# 1.2.0 preview — Linux support added / Linux 버전 업데이트
+# 1.3.0 preview — macOS support added / Mac 버전 추가
 
-**Linux 미리보기 버전이 추가되었습니다.** 기존 Windows 설치 파일과 함께 Linux용 설치·제거 스크립트와 실행 항목을 제공합니다.
+Windows·Linux에 이어 **macOS 미리보기 버전**을 추가했습니다.
 
-## 다운로드 및 설치
+- Mac: `T3-Codex-AutoSync-macOS.zip` 압축 해제 후 `sh Install.command --t3-app '/Applications/실제 T3 앱.app'` 실행. `--preview`로 먼저 확인할 수 있습니다. `~/Applications`에 **T3 Code (Auto Sync).app**과 바탕화면 링크가 자동 생성됩니다.
+- Windows: 새 ZIP의 `Install.cmd`를 실행합니다. Linux: 새 tar.gz의 `sh Install.sh --t3-exe /실제/T3/경로`를 실행합니다. 기존 설치도 설치기를 다시 실행해야 업데이트됩니다.
+- Python 3.9+, **Node.js 24.15+ 권장**(SQLite FTS5 필수), T3 Code 0.1.9 / DB 마이그레이션 81 및 고정된 스키마가 필요합니다. 설치기가 앱·런타임을 다운로드하지 않습니다.
+- **Codex 최종 답변 완료 → T3와 백그라운드 서버까지 완전 종료 → 새 Auto Sync 아이콘 실행** 순서로 사용합니다. Mac은 창 닫기 대신 **⌘Q**로 종료하세요. 원래 T3 앱과 Dock 아이콘은 변경하지 않습니다.
+- 사용자 지정 설치·데이터 경로, 프로세스/DB 핸들 검사, 중복 실행 잠금, 자동 백업을 지원합니다. 설치·제거는 대화 DB를 수정하지 않습니다. 동기화에 모델 호출·AI 토큰 사용은 없습니다.
 
-- Linux: `T3-Codex-AutoSync-Linux.tar.gz`를 압축 해제하고 `sh Install.sh --t3-exe /실제/T3/실행파일`을 실행하세요. 앱 메뉴에 **T3 Code (Auto Sync)**가 생성됩니다. `--preview`로 먼저 확인할 수 있습니다.
-- Windows: `T3-Codex-AutoSync-Windows.zip`을 압축 해제하고 `Install.cmd`를 실행하세요. 기존 설치도 설치기를 다시 실행해야 업데이트됩니다.
-- 두 운영체제 모두 Python 3.9+, Node.js 22.13+, T3 Code 0.1.9 / DB 마이그레이션 81 및 고정된 스키마가 필요합니다.
-- Node에는 SQLite FTS5도 필요하므로 **검증한 Node.js 24.15 이상을 권장**합니다. FTS5가 없는 기본 Node 22.13은 설치기가 차단합니다.
-- Codex의 최종 답변 완료 → T3와 백그라운드 서버 종료 → **T3 Code (Auto Sync)** 실행 순서로 사용합니다.
-
-Linux에서는 대소문자 구분, 실행 중인 프로세스·서버 감지, 중복 실행 잠금, 사용자 지정 실행 인자와 데이터 폴더를 지원합니다. 설치·제거는 대화 DB를 수정하지 않으며, 동기화 시 검증된 백업을 생성합니다. 로컬 동기화에 모델 호출이나 AI 토큰 사용은 없습니다.
-
-Ubuntu 24.04 WSL2에서 공식 T3 0.1.9 Linux x64 서버의 가져오기·공식 CLI 조회·중복 방지·백업/DB 무결성·실행 중 쓰기 보류를 확인했습니다. 실제 Linux 노트북의 AppImage GUI와 모든 배포판·서비스 구성까지 검증한 정식 지원은 아니므로 **preview**로 배포합니다. macOS는 아직 지원하지 않습니다.
+Mac 앱은 로컬 임시 서명이며 Apple 공증은 받지 않았습니다. 네이티브 CI와 공식 T3 서버 검증 결과, 실제 사용자 Mac의 GUI 등 미검증 범위는 [검증 문서](https://github.com/IEDGEI/t3code-sync/blob/main/docs/VERIFICATION.md)에 구분해 기록합니다. 모든 T3/macOS 버전의 호환성을 보장하는 정식 버전은 아닙니다.
 
 ## English
 
-Linux preview support is now available alongside Windows. This release adds a per-user installer/uninstaller, applications-menu launcher, optional desktop entry, native process and file-lock guards, case-sensitive project matching, explicit executable arguments and a public-file-only tar.gz. WSL now chooses native Linux Node instead of Windows `node.exe`.
+Adds a macOS preview with a per-user installer, automatic Applications/Desktop launchers, native process and open-file guards, custom paths, upgrade/uninstall and an executable-command ZIP. Existing Windows and Linux installers remain available. The locally generated AppleScript launcher is ad-hoc signed, not notarized.
 
-Download the archive for your OS and rerun its installer to upgrade. Linux: `sh Install.sh --t3-exe /absolute/path/to/T3`. Windows: `Install.cmd`. Requirements remain Python 3.9+, Node.js 22.13+ and T3 Code 0.1.9 / migration 81 with the pinned schema.
+Use Python 3.9+ and the tested Node.js 24.15+ runtime with SQLite FTS5. Compatibility remains gated to T3 Code 0.1.9 / migration 81 and the pinned schema. Wait for Codex's final reply, fully quit T3 and its background server, then use the new Auto Sync launcher. Rerun your platform installer to upgrade.
 
-Use the tested Node.js 24.15+ runtime. SQLite FTS5 is required in addition to the version floor; stock Node 22.13 lacks it and is rejected by the installer.
-
-Real application validation used the official Linux x64 standalone server on Ubuntu 24.04 WSL2 with isolated synthetic conversations: import, duplicate prevention, official CLI readback, source preservation, backup/database integrity and running-server deferral passed. Physical desktop/AppImage GUI, ARM64, sandboxed packages and actual systemd service deployments remain unverified. macOS is not supported.
-
-See [Linux guide](https://github.com/IEDGEI/t3code-sync/blob/main/docs/LINUX.md), [verification](https://github.com/IEDGEI/t3code-sync/blob/main/docs/VERIFICATION.md) and [recovery](https://github.com/IEDGEI/t3code-sync/blob/main/docs/RECOVERY.md). Keep conversation databases, private caches and backups out of bug reports. `SHA256SUMS.txt` covers both attached archives.
+See [macOS installation](https://github.com/IEDGEI/t3code-sync/blob/main/docs/MACOS.md), [verification results and limits](https://github.com/IEDGEI/t3code-sync/blob/main/docs/VERIFICATION.md) and [recovery](https://github.com/IEDGEI/t3code-sync/blob/main/docs/RECOVERY.md). Runtime sync makes no model calls. Packages contain no private conversation data. `SHA256SUMS.txt` covers all three archives.

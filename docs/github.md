@@ -1,7 +1,7 @@
 # GitHub 공개 및 운영체제 확장 계획
 
 이 문서는 공개한 자동 갱신 도구의 운영체제 확장 계획입니다.
-**1.2.0에서 Linux 미리보기 버전을 추가했습니다.** Ubuntu 24.04 WSL2와 공식 T3 0.1.9 Linux x64 서버에서 검증했습니다. 실제 노트북의 데스크톱·AppImage GUI 검증은 후속 작업이며 macOS는 아직 지원하지 않습니다.
+**1.3.0에서 macOS 미리보기 버전을 추가했습니다.** Linux 검증에 이어 Mac 전용 설치·실행 아이콘, 프로세스·DB 핸들 검사와 Intel·Apple Silicon CI를 추가했습니다. 정확한 통과 결과와 남은 실제 GUI 검증은 [VERIFICATION.md](VERIFICATION.md)를 확인하세요.
 
 ## 프로젝트 방향
 
@@ -15,7 +15,7 @@
 
 ## 현재 구현과 검증 상태
 
-- 도구 버전: 1.2.0.
+- 도구 버전: 1.3.0.
 - 검증 환경: Windows 및 Ubuntu 24.04 WSL2 x64, T3 Code 0.1.9, DB 마이그레이션 81 및 고정된 스키마 지문.
 - 공통 갱신 로직, Windows·Linux 설치, Linux 프로세스·잠금, 배포 파일 테스트를 포함합니다. 최신 실행 결과는 [VERIFICATION.md](VERIFICATION.md)에 기록합니다.
 - Windows에서 실제 T3 CLI 조회, 재실행 시 중복 없음, 자동 백업과 DB 무결성을 확인했습니다.
@@ -64,9 +64,9 @@ Ubuntu WSL2에서 공식 T3 Linux 바이너리로 합성 대화의 가져오기,
 
 설치는 [LINUX.md](LINUX.md), 확인한 결과와 한계는 [VERIFICATION.md](VERIFICATION.md)를 따릅니다.
 
-## macOS 후속 계획
+## macOS 구현 및 남은 검증
 
-공통 메시지 비교 로직을 공유하고, 앱 번들 실행·프로세스 식별·launchd 백그라운드 서버 검사와 설치/제거 흐름을 별도로 구현합니다. Apple Silicon 등 실제 대상 환경에서 T3를 포함한 검증을 마친 후 지원을 선언합니다.
+공통 메시지 비교 로직을 공유하며 macOS 설치·제거, 앱 번들의 CFBundleExecutable 읽기, AppleScript 실행 앱과 바탕화면 링크 생성을 구현했습니다. 프로세스 경로와 열린 DB 핸들로 실행 중인 T3를 감지하며, 확인이 불가능하면 쓰기를 차단합니다. Intel·Apple Silicon 네이티브 CI와 공식 T3 서버 검증의 실제 결과는 검증 문서에 기록합니다. 사용자 Mac의 실제 T3 GUI, Dock·Gatekeeper, 다양한 macOS 버전과 launchd 서비스 구성은 별도 확인이 필요합니다.
 
 ## 유지보수의 핵심
 

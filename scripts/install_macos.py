@@ -66,8 +66,9 @@ def apple_string(value):
 
 
 def launcher_source(python, install, node):
-    search = ':'.join(dict.fromkeys((str(node.parent), str(python.parent), '/opt/homebrew/bin',
-                                     '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin')))
+    paths = [str(node.parent), str(python.parent)] + os.environ.get('PATH', os.defpath).split(':')
+    paths += ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin']
+    search = ':'.join(dict.fromkeys(path for path in paths if path))
     args = [str(python), str(install / 'autosync.py'), '--config', str(install / 'config.json'), '--launch']
     command = 'PATH=' + shlex.quote(search) + ' ' + ' '.join(shlex.quote(arg) for arg in args)
     return 'do shell script ' + apple_string(command) + '\n'

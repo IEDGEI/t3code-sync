@@ -13,7 +13,7 @@ FILES = (
     'scripts/check-runtime.cjs', 'src/autosync.py', 'src/transcripts.py', 'src/writer.cjs',
     'README.md', 'README.ko.md', 'LICENSE', 'licenses/T3-CODE-MIT.txt',
     'docs/THIRD_PARTY_NOTICES.md', 'docs/RECOVERY.md', 'docs/CONTRIBUTING.md',
-    'docs/github.md', 'docs/LINUX.md', 'docs/VERIFICATION.md',
+    'docs/github.md', 'docs/LINUX.md', 'docs/MACOS.md', 'docs/VERIFICATION.md',
 )
 FOLDER = 'T3-Codex-AutoSync-Windows'
 LINUX_FOLDER = 'T3-Codex-AutoSync-Linux'
@@ -22,8 +22,8 @@ LINUX_FILES = tuple(name for name in FILES if name not in (
     'scripts/Install.cmd', 'scripts/install.ps1', 'scripts/shortcut.ps1')) + (
     'scripts/Install.sh', 'scripts/install_linux.py')
 MACOS_FILES = tuple(name for name in FILES if name not in (
-    'scripts/Install.cmd', 'scripts/install.ps1', 'scripts/shortcut.ps1', 'docs/LINUX.md')) + (
-    'scripts/Install.command', 'scripts/install_macos.py', 'src/macos.py', 'docs/MACOS.md')
+    'scripts/Install.cmd', 'scripts/install.ps1', 'scripts/shortcut.ps1')) + (
+    'scripts/Install.command', 'scripts/install_macos.py', 'src/macos.py')
 
 
 def package_name(name):

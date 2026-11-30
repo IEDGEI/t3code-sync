@@ -70,7 +70,10 @@ def verify(binary, entry=None):
         with (root / 'server.log').open('w') as log:
             try:
                 start()
-                cli('project', 'add', str(project), '--title', 'Mac acceptance')
+                with a.readonly(home / 'userdata/statev2.sqlite') as db:
+                    exists = db.execute('SELECT 1 FROM projection_projects WHERE workspace_root=? AND deleted_at IS NULL', (str(project),)).fetchone()
+                if not exists:
+                    cli('project', 'add', str(project), '--title', 'Mac acceptance')
                 stop()
                 database = home / 'userdata/statev2.sqlite'
                 with a.readonly(database) as db:

@@ -1,14 +1,14 @@
 # t3code-sync — T3 Codex 자동 갱신
 
-**1.2.0에서 Linux 미리보기 버전이 추가되었습니다.** Windows와 Linux에서 T3 Code 0.1.9 / 데이터베이스 마이그레이션 81 및 지정된 스키마를 대상으로 동작합니다. [검증 범위](docs/VERIFICATION.md)를 확인하세요. macOS는 아직 지원하지 않습니다. T3 Tools 및 OpenAI와 무관한 독립 커뮤니티 도구입니다.
+**1.3.0에서 macOS 미리보기 버전이 추가되었습니다.** Windows·Linux·macOS에서 T3 Code 0.1.9 / 데이터베이스 마이그레이션 81 및 지정된 스키마를 대상으로 동작합니다. [검증 범위](docs/VERIFICATION.md)를 확인하세요. Mac의 자동 검사 결과와 남은 GUI 검증 범위도 문서에 기록합니다. T3 Tools 및 OpenAI와 무관한 독립 커뮤니티 도구입니다.
 
-[Windows / Linux 다운로드](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.2.0-preview) · [Linux 상세 안내](docs/LINUX.md) · [English](README.md) · [복구 및 제거](docs/RECOVERY.md)
+[Windows / Linux / macOS 다운로드](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview) · [Linux 상세 안내](docs/LINUX.md) · [macOS 상세 안내](docs/MACOS.md) · [English](README.md) · [복구 및 제거](docs/RECOVERY.md)
 
 ## Windows 설치
 
 1. Python 3.9 이상과 Node.js 22.13 이상을 설치하고, T3와 Codex를 한 번 실행합니다.
 2. T3에 대상 프로젝트를 추가합니다. 같은 프로젝트에 속한 누락 대화는 자동으로 가져옵니다.
-3. [설치 ZIP](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.2.0-preview)의 압축을 풀고 `Install.cmd`를 실행합니다. **바탕화면에 T3 Code (Auto Sync) 바로가기가 자동 생성됩니다. 직접 만들 필요가 없습니다.**
+3. [설치 ZIP](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview)의 압축을 풀고 `Install.cmd`를 실행합니다. **바탕화면에 T3 Code (Auto Sync) 바로가기가 자동 생성됩니다. 직접 만들 필요가 없습니다.**
 4. **Codex의 최종 답변이 완료된 뒤**, T3를 완전히 종료하고 바탕화면의 **T3 Code (Auto Sync)**로 다시 실행합니다.
 
 설치 프로그램은 T3·Python·Node.js 위치와 T3 데이터 호환성을 확인합니다. 런타임을 자동으로 다운로드하지 않습니다.
@@ -30,6 +30,20 @@ sh Install.sh --t3-exe /실제/경로/T3.AppImage
 Codex의 최종 답변이 끝나면 T3와 백그라운드 서버를 종료하고 새 실행 항목을 사용합니다. 기본 설치 폴더는 `~/.t3/tools/codex-autosync`, 결과·백업은 `~/.t3/codex-autosync`입니다. Linux에서는 `/work/App`과 `/work/app`을 서로 다른 프로젝트로 구분합니다.
 
 업데이트는 같은 옵션으로 `Install.sh`를 다시 실행합니다. 제거는 압축을 푼 폴더에서 `sh Install.sh --uninstall`로 진행하며, 사용자 지정 설치에는 `--install-dir`도 지정합니다. 대화와 백업은 유지됩니다. 세부 옵션과 검증 한계는 [Linux 안내](docs/LINUX.md)에 있습니다.
+
+## macOS 설치
+
+Python 3.9 이상과 **Node.js 24.15 이상**을 준비하고 T3를 한 번 실행해 대상 프로젝트를 추가합니다. **T3-Codex-AutoSync-macOS.zip**의 압축을 풀고 터미널에서 실행하세요. 앱 이름은 실제 설치된 이름으로 바꿉니다.
+
+```sh
+cd /압축을/푼/T3-Codex-AutoSync-macOS
+sh Install.command --t3-app '/Applications/T3 Code (Beta).app' --preview
+sh Install.command --t3-app '/Applications/T3 Code (Beta).app'
+```
+
+`~/Applications`에 **T3 Code (Auto Sync).app**과 바탕화면 링크가 자동 생성됩니다. **Codex 최종 답변 완료 → T3와 백그라운드 서버까지 완전히 종료(⌘Q) → 새 Auto Sync 앱 실행** 순서로 사용하세요. 창만 닫으면 T3가 남아 있을 수 있습니다. 기존 T3 앱과 Dock 아이콘은 변경하지 않습니다.
+
+원하는 위치에 설치하려면 `--install-dir "$HOME/Tools/t3code-sync"`를 추가합니다. 업데이트할 때도 같은 옵션으로 설치기를 다시 실행하세요. 설치 후 압축을 푼 폴더는 삭제해도 되며 설치된 프로그램 폴더는 유지해야 합니다. [macOS 상세 안내](docs/MACOS.md)에 사용자 지정 경로·제거·직접 확인 절차를 정리했습니다. 생성한 앱은 로컬 임시 서명이며 Apple 공증은 받지 않았습니다.
 
 ## 사용
 
@@ -56,7 +70,7 @@ Windows 설치 프로그램은 기본적으로 감지한 T3 실행 파일을 직
 
 ## 기존 설치 업데이트·복구
 
-Windows는 새 ZIP의 **Install.cmd를 다시 실행**, Linux는 새 tar.gz의 **Install.sh를 같은 옵션으로 다시 실행**하면 설치된 갱신기와 실행 항목을 갱신합니다.
+Windows는 새 ZIP의 **Install.cmd를 다시 실행**, Linux는 새 tar.gz의 **Install.sh**, macOS는 새 ZIP의 **Install.command를 같은 옵션으로 다시 실행**하면 설치된 갱신기와 실행 항목을 갱신합니다.
 **ZIP 다운로드나 GitHub 소스 갱신만으로 이미 설치한 프로그램이 바뀌지는 않습니다.**
 
 대화가 갱신되지 않으면 **먼저 Codex의 최종 답변이 완료됐는지 확인**하고, T3를 완전히 종료한 뒤 전용 바로가기로 다시 실행하세요. 이후 `%USERPROFILE%\.t3\codex-autosync\last-sync.json`을 확인합니다. 사용자 지정 데이터 폴더를 쓴다면 해당 폴더의 상태 파일을 확인합니다.
