@@ -1,0 +1,40 @@
+name: macOS tests
+
+on:
+  push:
+    branches: [main, 'codex/macos-preview']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.15.0'
+          package-manager-cache: false
+      - name: Check syntax and runtime
+        run: |
+          python -m compileall -q src scripts tests
+          node --check src/writer.cjs
+          node scripts/check-runtime.cjs
+          sh -n scripts/Install.command
+      - name: Test sync, native process guard, app installation and launch
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Build public distributions
+        run: python scripts/build_package.py --platform all

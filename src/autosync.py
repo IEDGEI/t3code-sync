@@ -21,7 +21,7 @@ import sys
 from typing import Any, Dict, List, Optional
 from transcripts import TranscriptError as SyncError, scan as scan_transcript, verify_guard
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 SUPPORTED_MIGRATION = 81
 SCHEMA_TABLES = (
     "orchestration_events", "orchestration_v2_projection_threads",
@@ -216,7 +216,10 @@ def t3_running(home: Path, exe: Path) -> bool:
         return False
     if sys.platform == 'linux':
         return _linux_running(home, exe)
-    raise SyncError("Automatic process detection is supported on Windows and Linux only.")
+    if sys.platform == 'darwin':
+        from macos import running
+        return running(home, exe, SyncError)
+    raise SyncError("Automatic process detection requires Windows, Linux or macOS.")
 
 
 @contextlib.contextmanager
@@ -781,13 +784,13 @@ def run(config, apply=False, launch=False):
         if launch:
             environment = dict(os.environ, T3CODE_HOME=str(home))
             options = {'start_new_session': True, 'stdin': subprocess.DEVNULL,
-                       'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL} if sys.platform == 'linux' else {}
+                       'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL} if sys.platform in ('linux', 'darwin') else {}
             subprocess.Popen([str(exe)] + arguments, cwd=str(exe.parent), close_fds=True, env=environment, **options)
         return report
 
 
 def main():
-    if sys.platform == 'linux':
+    if sys.platform in ('linux', 'darwin'):
         os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=Path(__file__).with_name("config.json"))
