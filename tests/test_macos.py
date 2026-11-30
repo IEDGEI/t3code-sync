@@ -48,6 +48,40 @@ class MacPackageTests(unittest.TestCase):
                 self.assertFalse(any('config.json' in name or '.sqlite' in name for name in package.namelist()))
 
 
+class MacInstallSafetyTests(unittest.TestCase):
+    def test_unrelated_existing_program_files_are_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            install = Path(temporary)
+            readme = install / 'README.md'
+            readme.write_text('user file')
+            with self.assertRaisesRegex(ValueError, 'dedicated empty'):
+                installer.inspect_install(install)
+            self.assertEqual(readme.read_text(), 'user file')
+
+    def test_failed_bundle_replacement_restores_previous_launcher(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            install = root / 'installed'
+            app = root / installer.APP_NAME
+            marker = app / installer.MARKER
+            marker.parent.mkdir(parents=True)
+            marker.write_text(json.dumps({'install_dir':str(install)}))
+            staged = root / 'staging' / installer.APP_NAME
+            staged.mkdir(parents=True)
+            rename = Path.rename
+
+            def fail_new_bundle(path, target):
+                if path == staged:
+                    raise OSError('simulated placement failure')
+                return rename(path, target)
+
+            with patch.object(Path, 'rename', fail_new_bundle):
+                with self.assertRaisesRegex(OSError, 'placement failure'):
+                    installer.replace_app(staged, app, install)
+            self.assertTrue(installer.owned(app, install))
+            self.assertTrue(staged.exists())
+
+
 @unittest.skipUnless(sys.platform == 'darwin', 'Native macOS process checks')
 class MacProcessTests(unittest.TestCase):
     def setUp(self):
@@ -227,6 +261,42 @@ class MacInstallerTests(unittest.TestCase):
         app.mkdir()
         self.assertNotEqual(self.call().returncode, 0)
         self.assertTrue(app.is_dir())
+
+    def test_install_and_uninstall_refuse_while_sync_holds_the_lock(self):
+        lock = self.home / 'codex-autosync/launch.lock'
+        with a.launch_lock(lock):
+            result = self.call()
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('busy', result.stderr)
+            self.assertFalse(self.install.exists())
+        self.ok(self.call())
+        config = (self.install / 'config.json').read_bytes()
+        with a.launch_lock(lock):
+            self.assertNotEqual(self.call('--uninstall').returncode, 0)
+        self.assertEqual((self.install / 'config.json').read_bytes(), config)
+        self.assertTrue((self.applications / installer.APP_NAME).exists())
+
+    def test_symlinks_cannot_overwrite_or_remove_external_files(self):
+        external = self.root / 'user-readme.md'
+        external.write_text('keep this')
+        self.install.mkdir()
+        link = self.install / 'README.md'
+        link.symlink_to(external)
+        self.assertNotEqual(self.call().returncode, 0)
+        self.assertEqual(external.read_text(), 'keep this')
+        link.unlink()
+        self.ok(self.call())
+        (self.install / 'docs/MACOS.md').unlink()
+        (self.install / 'docs/MACOS.md').symlink_to(external)
+        self.assertNotEqual(self.call('--uninstall').returncode, 0)
+        self.assertEqual(external.read_text(), 'keep this')
+        self.assertTrue((self.applications / installer.APP_NAME).exists())
+
+    def test_original_t3_bundle_cannot_be_an_installation_target(self):
+        result = self.call('--install-dir', str(self.bundle / 'Contents/Resources/autosync'))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('original T3 application', result.stderr)
+        self.assertFalse((self.bundle / 'Contents/Resources').exists())
 
     def test_generated_app_runs_sync_and_launches_with_environment(self):
         project = self.root / 'Project'

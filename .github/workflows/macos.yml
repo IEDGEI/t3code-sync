@@ -17,12 +17,19 @@ concurrency:
 
 jobs:
   test:
+    name: macOS ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        include:
+          - runner: macos-15
+            arch: arm64
+            desktop_sha256: 03ef426e66ac5b16700188596c1394f448586b8ab7cc379e1e321b29f2c4597e
+          - runner: macos-15-intel
+            arch: x64
+            desktop_sha256: 6585ed6ececd9ca9312798a1e3a6fc6d7e087be4535bad6f478c4cb7f472c69b
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -38,6 +45,7 @@ jobs:
         run: |
           python -m compileall -q src scripts tests
           node --check src/writer.cjs
+          node --check scripts/probe_macos_gui.cjs
           node scripts/check-runtime.cjs
           sh -n scripts/Install.command
       - name: Test sync, native process guard, app installation and launch
@@ -59,14 +67,13 @@ jobs:
           test -n "$binary"
           cd "$GITHUB_WORKSPACE"
           python scripts/verify_macos_t3.py "$binary"
-      - name: Verify official Intel T3 desktop bundled CLI
-        if: matrix.runner == 'macos-15-intel'
+      - name: Verify official desktop CLI and rendered chat through the installed launcher
         shell: bash
         run: |
-          archive="$RUNNER_TEMP/T3-Code-0.1.9-x64.zip"
-          curl --fail --location --retry 3 -o "$archive" https://github.com/pingdotgg/t3code/releases/download/v0.1.9/T3-Code-0.1.9-x64.zip
+          archive="$RUNNER_TEMP/T3-Code-0.1.9-${{ matrix.arch }}.zip"
+          curl --fail --location --retry 3 -o "$archive" https://github.com/pingdotgg/t3code/releases/download/v0.1.9/T3-Code-0.1.9-${{ matrix.arch }}.zip
           # SHA-256 from the official GitHub release asset's digest field.
-          echo "6585ed6ececd9ca9312798a1e3a6fc6d7e087be4535bad6f478c4cb7f472c69b  $archive" | shasum -a 256 -c -
+          echo "${{ matrix.desktop_sha256 }}  $archive" | shasum -a 256 -c -
           ditto -x -k "$archive" "$RUNNER_TEMP/t3-desktop"
           python - "$RUNNER_TEMP/t3-desktop" <<'PY'
           from pathlib import Path
@@ -77,5 +84,5 @@ jobs:
           app = next(Path(sys.argv[1]).glob('*.app'))
           exe = bundle_executable(app)
           entry = app / 'Contents/Resources/app.asar/apps/server/dist/bin.mjs'
-          verify(exe, entry)
+          verify(exe, entry, gui=True)
           PY

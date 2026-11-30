@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import autosync as a
 
 
-def verify(binary, entry=None):
+def verify(binary, entry=None, gui=False):
     if sys.platform != 'darwin':
         raise RuntimeError('Native macOS is required.')
     os.umask(0o077)
@@ -108,9 +108,15 @@ def verify(binary, entry=None):
                 shown = cli('thread', 'show', 'import:codex:mac-native-acceptance', '--json')
                 assert 'Native Mac answer' in shown, shown
                 assert a.run(config, apply=True)['status'] == 'deferred_t3_running'
+                gui_result = {}
+                if gui:
+                    stop()
+                    from verify_macos_gui import verify as verify_gui
+                    gui_result = verify_gui(root, home, codex, binary)
                 print(json.dumps(dict(platform=sys.platform, architecture=__import__('platform').machine(),
                     migration=81, schema=a.SUPPORTED_SCHEMA, import_messages=2, duplicate_prevention=True,
-                    official_cli_readback=True, source_unchanged=True, integrity='ok', running_server_deferred=True)))
+                    official_cli_readback=True, source_unchanged=True, integrity='ok', running_server_deferred=True,
+                    **gui_result)))
             finally:
                 stop()
 
@@ -119,5 +125,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary', type=Path)
     parser.add_argument('--entry', type=Path, help='Bundled desktop CLI entry; enables ELECTRON_RUN_AS_NODE')
+    parser.add_argument('--gui', action='store_true', help='Also exercise the real app window on a disposable CI runner')
     args = parser.parse_args()
-    verify(args.binary.resolve(), args.entry)
+    verify(args.binary.resolve(), args.entry, args.gui)

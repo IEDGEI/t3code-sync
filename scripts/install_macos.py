@@ -1,5 +1,6 @@
 """Install a per-user macOS application and Desktop link; never write chat DBs."""
 import argparse
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -84,6 +85,55 @@ def owned(app, install):
         return False
 
 
+def inspect_install(install):
+    """Reject unrelated files and symlink traversal before copying or removing."""
+    destinations = [install / name for name in list(FILES.values()) + ['config.json']]
+    for destination in destinations:
+        if destination.is_symlink() or any(parent.is_symlink() for parent in destination.parents if parent != install and install in parent.parents):
+            raise ValueError('Refusing an installed path containing a symlink: ' + str(destination))
+        if destination.exists() and not destination.is_file():
+            raise ValueError('Installed file path is not a regular file: ' + str(destination))
+    settings = None
+    if (install / 'config.json').exists():
+        settings = json.loads((install / 'config.json').read_text(encoding='utf-8'))
+        # Accept the first preview's config as well as current installations.
+        if not isinstance(settings, dict) or not isinstance(settings.get('macos_launcher'), str) or not settings['macos_launcher'] or not isinstance(settings.get('state_dir'), str) or not settings['state_dir']:
+            raise ValueError('This folder is not an existing Mac Auto Sync installation.')
+    if settings is None and any(path.exists() for path in destinations):
+        raise ValueError('Choose a dedicated empty install directory; unrelated existing files will not be overwritten.')
+    return settings
+
+
+@contextlib.contextmanager
+def install_locks(autosync, install, home):
+    previous = inspect_install(install)
+    locks = [home / 'codex-autosync/launch.lock']
+    if previous:
+        locks.append(Path(previous['state_dir']) / 'launch.lock')
+    try:
+        with contextlib.ExitStack() as stack:
+            for path in sorted(set(path.resolve() for path in locks)):
+                stack.enter_context(autosync.launch_lock(path))
+            inspect_install(install)
+            yield
+    except autosync.SyncError as exc:
+        raise ValueError('Auto Sync is busy; close the launcher before installing or removing it.') from exc
+
+
+def replace_app(staged, app, install):
+    previous = staged.parent / 'previous.app'
+    if app.exists():
+        if not owned(app, install):
+            raise ValueError('Refusing to replace an unrelated application.')
+        app.rename(previous)
+    try:
+        staged.rename(app)
+    except BaseException:
+        if previous.exists():
+            previous.rename(app)
+        raise
+
+
 def remove_app(app, install):
     # Exact owned bundle only; never recurse into an arbitrary install/data folder.
     if app.name != APP_NAME or not owned(app, install) or app.resolve() != app.absolute():
@@ -130,10 +180,14 @@ def main(argv=None):
         if sys.platform != 'darwin' or sys.version_info < (3, 9):
             raise ValueError('macOS and Python 3.9+ are required.')
         os.umask(0o077)
+        sys.path.insert(0, str(ROOT / 'src'))
+        import autosync
         home, codex = args.t3_home.expanduser().resolve(), args.codex_home.expanduser().resolve()
         install = (args.install_dir or home / 'tools/codex-autosync').expanduser().resolve()
+        inspect_install(install)
         if args.uninstall:
-            result = uninstall(install, args.preview)
+            with contextlib.nullcontext() if args.preview else install_locks(autosync, install, home):
+                result = uninstall(install, args.preview)
         else:
             exe, node = discover_app(args.t3_app), node_executable(args.node_exe)
             python = Path(sys.executable).absolute()
@@ -143,8 +197,6 @@ def main(argv=None):
                 raise ValueError('Node.js 22.13+ with SQLite FTS5 is required; use 24.15+.')
             if not (codex / 'state_5.sqlite').is_file():
                 raise ValueError('Local Codex history not found; open Codex or set --codex-home.')
-            sys.path.insert(0, str(ROOT / 'src'))
-            import autosync
             with autosync.readonly(home / 'userdata/statev2.sqlite') as db:
                 autosync.verify_schema(db)
             app = args.applications_dir.expanduser().resolve() / APP_NAME
@@ -159,6 +211,9 @@ def main(argv=None):
                     raise ValueError('Refusing to replace an unrelated desktop item: ' + str(desktop))
             if app in install.parents or install == app or (desktop and (desktop in install.parents or install == desktop)):
                 raise ValueError('Install directory cannot be inside a launcher.')
+            original = next(p for p in exe.parents if p.suffix == '.app')
+            if any(path == original or original in path.parents for path in (install, app, desktop, home / 'codex-autosync') if path):
+                raise ValueError('Installation paths cannot be inside the original T3 application.')
             for source in FILES:
                 if not (ROOT / source).is_file() or (ROOT / source).is_symlink():
                     raise ValueError('Package is incomplete: ' + source)
@@ -166,35 +221,34 @@ def main(argv=None):
                           node_exe=str(node), state_dir=str(home / 'codex-autosync'),
                           macos_launcher=str(app), macos_desktop=str(desktop) if desktop else None)
             if not args.preview:
-                app.parent.mkdir(parents=True, exist_ok=True)
-                with tempfile.TemporaryDirectory(prefix='.t3code-autosync-', dir=str(app.parent)) as staging:
-                    staged = Path(staging) / APP_NAME
-                    source = Path(staging) / 'launcher.applescript'
-                    source.write_text(launcher_source(python, install, node), encoding='utf-8')
-                    subprocess.run(['/usr/bin/osacompile', '-o', str(staged), str(source)], check=True, capture_output=True)
-                    info = staged / 'Contents/Info.plist'
-                    with info.open('rb') as handle:
-                        plist = plistlib.load(handle)
-                    plist.update(LSUIElement=True, CFBundleIdentifier='io.github.iedgei.t3code-sync',
-                                 CFBundleName='T3 Code (Auto Sync)')
-                    with info.open('wb') as handle:
-                        plistlib.dump(plist, handle)
-                    (staged / MARKER).write_text(json.dumps({'install_dir': str(install)}), encoding='utf-8')
-                    subprocess.run(['/usr/bin/codesign', '--force', '--sign', '-', str(staged)], check=True, capture_output=True)
-                    install.mkdir(parents=True, exist_ok=True, mode=0o700)
-                    for source, target in FILES.items():
-                        destination = install / target
-                        destination.parent.mkdir(parents=True, exist_ok=True)
-                        if (ROOT / source).resolve() != destination.resolve():
-                            shutil.copyfile(ROOT / source, destination)
-                    (install / 'config.json').write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-                    if app.exists():
-                        remove_app(app, install)
-                    staged.rename(app)
-                if desktop:
-                    desktop.parent.mkdir(parents=True, exist_ok=True)
-                    if not desktop.is_symlink():
-                        desktop.symlink_to(app, target_is_directory=True)
+                with install_locks(autosync, install, home):
+                    app.parent.mkdir(parents=True, exist_ok=True)
+                    with tempfile.TemporaryDirectory(prefix='.t3code-autosync-', dir=str(app.parent)) as staging:
+                        staged = Path(staging) / APP_NAME
+                        source = Path(staging) / 'launcher.applescript'
+                        source.write_text(launcher_source(python, install, node), encoding='utf-8')
+                        subprocess.run(['/usr/bin/osacompile', '-o', str(staged), str(source)], check=True, capture_output=True)
+                        info = staged / 'Contents/Info.plist'
+                        with info.open('rb') as handle:
+                            plist = plistlib.load(handle)
+                        plist.update(LSUIElement=True, CFBundleIdentifier='io.github.iedgei.t3code-sync',
+                                     CFBundleName='T3 Code (Auto Sync)')
+                        with info.open('wb') as handle:
+                            plistlib.dump(plist, handle)
+                        (staged / MARKER).write_text(json.dumps({'install_dir': str(install)}), encoding='utf-8')
+                        subprocess.run(['/usr/bin/codesign', '--force', '--sign', '-', str(staged)], check=True, capture_output=True)
+                        install.mkdir(parents=True, exist_ok=True, mode=0o700)
+                        for source, target in FILES.items():
+                            destination = install / target
+                            destination.parent.mkdir(parents=True, exist_ok=True)
+                            if (ROOT / source).resolve() != destination.resolve():
+                                shutil.copyfile(ROOT / source, destination)
+                        (install / 'config.json').write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+                        replace_app(staged, app, install)
+                    if desktop:
+                        desktop.parent.mkdir(parents=True, exist_ok=True)
+                        if not desktop.is_symlink():
+                            desktop.symlink_to(app, target_is_directory=True)
             result = dict(preview=args.preview, installed=str(install), config=config, runtime=versions)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
