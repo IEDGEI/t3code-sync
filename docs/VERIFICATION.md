@@ -1,4 +1,30 @@
-# Windows preview verification
+# Release verification
+
+## 1.2.0 Linux preview
+
+Release target: `v1.2.0-preview`. Validation date: 2026-12-01 (KST).
+
+Local environments: Windows with Python 3.13.14 / Node 26.13.1; Ubuntu 24.04.1 x86_64 under WSL2 (kernel 6.6.87.2) with Python 3.12.3 / native Node 24.15.0. Linux CI also exercises Python 3.9 with Node 22.13.0; Windows CI covers Python 3.9 and 3.12.
+
+The suite discovers 72 tests: Linux passed 68 with four Windows-only skips. Windows passed the 58 applicable tests (Linux-only checks are skipped). Python compilation, JavaScript syntax and archive checks also passed.
+
+The synthetic suite covers Linux process/AppImage identity, background open-database handles, stale/ambiguous server PIDs, permission errors, two-process locks and lock release, case-sensitive project matching, native Node selection, extracted archive install/upgrade/uninstall, unchanged databases during installation, conflicting data-path arguments, unrelated launcher preservation, and actual detached helper launch with arguments and `T3CODE_HOME`. GLib's `gio launch` also executed the generated desktop entry with Korean text, spaces, percent signs, dollars, quotes, backticks and backslashes in its path. Existing transaction, source-change, rollback, cache and Windows installer checks remain in the suite.
+
+### Actual T3 Linux validation
+
+The official `t3-0.1.9-linux-x64.tar.gz` standalone server ran with fresh isolated data and synthetic Codex transcripts. No user conversation database or model/provider turn was used.
+
+- The actual Linux-created database matched migration 81 and the existing schema fingerprint `0adb585032548396648a76542b93c8415ce075fbe9063be34948ffe4f04f5c50`; no compatibility guard was relaxed.
+- The Linux installer passed against that database. Preview planned two messages; apply imported both. A second apply returned `up_to_date`.
+- Codex transcript SHA-256 remained unchanged. Database and pre-update backup integrity both returned `ok`.
+- After restarting the real server, official `t3 thread list --json` and `t3 thread show --json` returned the imported conversation and its synthetic answer.
+- With that server running, the installed launcher returned `deferred_t3_running` without syncing.
+
+### Limits
+
+WSL2 Linux userspace and the official standalone x64 server were tested. A physical Linux laptop, AppImage graphical window, desktop trust prompts, ARM64, Nix, sandboxed Flatpak/Snap, and an actual systemd-installed T3 service were not validated. The guard checks the service process rather than its service unit; background-handle tests and real foreground server checks do not certify every service configuration. macOS remains unsupported. No claim is made about other T3 schemas. Automated CI does not replace real application validation.
+
+## Historical Windows 1.1.0 validation
 
 Release target: `v1.1.0-windows-preview`.
 
@@ -22,4 +48,4 @@ The 1.1.0 path was checked with a local transcript larger than 2 GiB and an isol
 
 After backup and installation, the real T3 0.1.9 server's official `thread list` returned all three chats in the target project and `thread show` decoded the imported chat as idle/settled with 200 messages plus an omission notice. Live database and backup integrity checks returned `ok`. A later read parsed only the newly appended portion while verifying the large cached prefix. No new provider/model turn was started during validation.
 
-This documents a limited tested environment, not compatibility with every Windows/T3 installation. Linux and macOS have not been validated and are not supported by this preview. The GitHub workflow provides additional synthetic Windows test coverage; a green run does not substitute for actual T3 compatibility validation.
+This documents a limited tested environment, not compatibility with every Windows/T3 installation. At the 1.1.0 release, Linux and macOS were not supported; the 1.2.0 Linux results are recorded above. The GitHub workflow provides additional synthetic Windows test coverage; a green run does not substitute for actual T3 compatibility validation.

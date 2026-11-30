@@ -1,18 +1,34 @@
 # t3code-sync — T3 Codex 자동 갱신
 
-**Windows 미리보기 버전입니다.** T3 Code 0.1.9 / 데이터베이스 마이그레이션 81 및 지정된 스키마에서 검증한 로컬 실행 도구입니다. Linux와 macOS는 아직 지원하지 않습니다. T3 Tools 및 OpenAI와 무관한 독립 커뮤니티 도구입니다.
+**1.2.0에서 Linux 미리보기 버전이 추가되었습니다.** Windows와 Linux에서 T3 Code 0.1.9 / 데이터베이스 마이그레이션 81 및 지정된 스키마를 대상으로 동작합니다. [검증 범위](docs/VERIFICATION.md)를 확인하세요. macOS는 아직 지원하지 않습니다. T3 Tools 및 OpenAI와 무관한 독립 커뮤니티 도구입니다.
 
-[Windows 다운로드](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.1.0-windows-preview) · [English](README.md) · [복구 및 제거](docs/RECOVERY.md)
+[Windows / Linux 다운로드](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.2.0-preview) · [Linux 상세 안내](docs/LINUX.md) · [English](README.md) · [복구 및 제거](docs/RECOVERY.md)
 
 ## Windows 설치
 
 1. Python 3.9 이상과 Node.js 22.13 이상을 설치하고, T3와 Codex를 한 번 실행합니다.
 2. T3에 대상 프로젝트를 추가합니다. 같은 프로젝트에 속한 누락 대화는 자동으로 가져옵니다.
-3. [설치 ZIP](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.1.0-windows-preview)의 압축을 풀고 `Install.cmd`를 실행합니다. **바탕화면에 T3 Code (Auto Sync) 바로가기가 자동 생성됩니다. 직접 만들 필요가 없습니다.**
+3. [설치 ZIP](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.2.0-preview)의 압축을 풀고 `Install.cmd`를 실행합니다. **바탕화면에 T3 Code (Auto Sync) 바로가기가 자동 생성됩니다. 직접 만들 필요가 없습니다.**
 4. **Codex의 최종 답변이 완료된 뒤**, T3를 완전히 종료하고 바탕화면의 **T3 Code (Auto Sync)**로 다시 실행합니다.
 
 설치 프로그램은 T3·Python·Node.js 위치와 T3 데이터 호환성을 확인합니다. 런타임을 자동으로 다운로드하지 않습니다.
 설치 패키지는 프로그램만 포함하며, 컴퓨터 사이의 대화나 파일을 전송하지 않습니다.
+
+## Linux 설치
+
+Python 3.9 이상, Node.js 22.13 이상을 준비하고 T3에서 대상 프로젝트를 추가합니다. 로컬 Codex 기록도 있어야 합니다. 릴리스에서 **T3-Codex-AutoSync-Linux.tar.gz**를 내려받아 압축을 푼 뒤 실행하세요.
+
+```sh
+cd T3-Codex-AutoSync-Linux
+sh Install.sh --t3-exe /실제/경로/T3.AppImage --preview
+sh Install.sh --t3-exe /실제/경로/T3.AppImage
+```
+
+실제 AppImage, 압축 해제한 앱 실행 파일 또는 독립 `t3` 바이너리 경로를 지정합니다. `sudo` 없이 일반 사용자로 설치하세요. 앱 메뉴에 **T3 Code (Auto Sync)** 항목이 생성됩니다. `--desktop-dir "$HOME/Desktop"`을 추가하면 지정한 바탕화면 폴더에도 실행 파일을 만듭니다. 원래 아이콘은 변경하지 않습니다.
+
+Codex의 최종 답변이 끝나면 T3와 백그라운드 서버를 종료하고 새 실행 항목을 사용합니다. 기본 설치 폴더는 `~/.t3/tools/codex-autosync`, 결과·백업은 `~/.t3/codex-autosync`입니다. Linux에서는 `/work/App`과 `/work/app`을 서로 다른 프로젝트로 구분합니다.
+
+업데이트는 같은 옵션으로 `Install.sh`를 다시 실행합니다. 제거는 압축을 푼 폴더에서 `sh Install.sh --uninstall`로 진행하며, 사용자 지정 설치에는 `--install-dir`도 지정합니다. 대화와 백업은 유지됩니다. 세부 옵션과 검증 한계는 [Linux 안내](docs/LINUX.md)에 있습니다.
 
 ## 사용
 
@@ -31,7 +47,7 @@ T3가 실행 중이면 기존 창을 열고 갱신을 다음 실행으로 미룹
 | 설치 프로그램이 연결한 기존 바탕화면·앱 폴더 아이콘 | 같은 조건에서 실행 |
 | 원래 T3 실행 파일, 변경되지 않은 시작 메뉴·작업표시줄 아이콘 | 갱신기를 거치지 않음 |
 
-설치 프로그램은 기본적으로 감지한 T3 실행 파일을 직접 가리키고 추가 인자가 없는 기존 바탕화면·앱 폴더 바로가기도 자동 갱신에 연결합니다. 원래 바로가기는 백업합니다.
+Windows 설치 프로그램은 기본적으로 감지한 T3 실행 파일을 직접 가리키고 추가 인자가 없는 기존 바탕화면·앱 폴더 바로가기도 자동 갱신에 연결합니다. 원래 바로가기는 백업합니다.
 추가 인자가 있는 바로가기는 유지하며, 시작 메뉴·작업표시줄 아이콘은 변경하지 않습니다. **어떤 아이콘인지 확실하지 않으면 전용 바로가기를 사용하세요.**
 `-SkipExistingShortcuts` 옵션을 쓰면 기존 아이콘은 유지하고 전용 바로가기만 생성합니다.
 
@@ -39,7 +55,7 @@ T3가 실행 중이면 기존 창을 열고 갱신을 다음 실행으로 미룹
 
 ## 기존 설치 업데이트·복구
 
-새 ZIP을 내려받아 압축을 풀고 **Install.cmd를 다시 실행**하면 설치된 갱신기를 교체하고 전용 바로가기를 다시 만듭니다.
+Windows는 새 ZIP의 **Install.cmd를 다시 실행**, Linux는 새 tar.gz의 **Install.sh를 같은 옵션으로 다시 실행**하면 설치된 갱신기와 실행 항목을 갱신합니다.
 **ZIP 다운로드나 GitHub 소스 갱신만으로 이미 설치한 프로그램이 바뀌지는 않습니다.**
 
 대화가 갱신되지 않으면 **먼저 Codex의 최종 답변이 완료됐는지 확인**하고, T3를 완전히 종료한 뒤 전용 바로가기로 다시 실행하세요. 이후 `%USERPROFILE%\.t3\codex-autosync\last-sync.json`을 확인합니다. 사용자 지정 데이터 폴더를 쓴다면 해당 폴더의 상태 파일을 확인합니다.
@@ -106,7 +122,7 @@ python "$env:USERPROFILE\.t3\tools\codex-autosync\autosync.py" --launch
 
 ```powershell
 python -m unittest discover -s tests -p "test_*.py" -v
-python scripts/build_package.py
+python scripts/build_package.py --platform all
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Preview
 .\scripts\Install.cmd
 ```

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0 — Windows and Linux preview
+
+- Add a Linux installer/uninstaller, application-menu entry and optional desktop entry, with explicit executable arguments and custom data paths.
+- Detect Linux desktop/AppImage processes, visible background services, open database handles and recorded server PIDs; refuse writes when ownership is ambiguous or inspection is restricted.
+- Test Linux cross-process locking, case-sensitive project selection, Unicode/space/special-character paths, extracted-package upgrades and preservation of user data on uninstall.
+- Select the native Node executable on Linux instead of accidentally using Windows Node through WSL interop.
+- Publish a Linux tar.gz alongside the Windows ZIP, checksums and Linux CI. Keep the T3 0.1.9 / migration-81 schema gate unchanged.
+- See VERIFICATION.md for actual checks and outstanding desktop/packaging coverage.
+
 ## 1.1.0 — Windows preview
 
 - Import missing Codex user chats into existing active T3 projects using current Codex membership, including moved chats whose original transcript names an older folder.

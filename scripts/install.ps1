@@ -137,6 +137,7 @@ $installFiles = [ordered]@{
     'licenses\T3-CODE-MIT.txt'='licenses\T3-CODE-MIT.txt';
     'docs\RECOVERY.md'='docs\RECOVERY.md'
     'docs\CONTRIBUTING.md'='docs\CONTRIBUTING.md'; 'docs\github.md'='docs\github.md'
+    'docs\LINUX.md'='docs\LINUX.md'; 'docs\VERIFICATION.md'='docs\VERIFICATION.md'
 }
 foreach ($entry in $installFiles.GetEnumerator()) {
     $source = Join-Path $sourceDir $entry.Key

@@ -13,6 +13,7 @@ import json
 import ntpath
 import os
 from pathlib import Path
+import posixpath
 import shutil
 import sqlite3
 import subprocess
@@ -20,7 +21,7 @@ import sys
 from typing import Any, Dict, List, Optional
 from transcripts import TranscriptError as SyncError, scan as scan_transcript, verify_guard
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 SUPPORTED_MIGRATION = 81
 SCHEMA_TABLES = (
     "orchestration_events", "orchestration_v2_projection_threads",
@@ -123,6 +124,78 @@ def _windows_processes():
         kernel.CloseHandle(handle)
 
 
+def _linux_running(home: Path, exe: Path, proc: Path = Path('/proc')) -> bool:
+    """Inspect same-user processes and the recorded server; never send signals."""
+    runtime = home / 'userdata' / 'server-runtime.json'
+    runtime_pid = None
+    try:
+        data = json.loads(runtime.read_text(encoding='utf-8'))
+        runtime_pid = data['pid']
+        if type(runtime_pid) is not int or runtime_pid <= 0:
+            raise ValueError('invalid pid')
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise SyncError('Cannot verify T3 runtime ownership; refusing to write.') from exc
+    target = str(exe.resolve())
+    database = str((home / 'userdata' / 'statev2.sqlite').resolve())
+    db_files = {database, database + '-wal', database + '-shm'}
+    try:
+        entries = list(proc.iterdir())
+        if not (proc / str(os.getpid())).is_dir():
+            raise OSError('process inventory unavailable')
+        for entry in entries:
+            if not entry.name.isdigit() or int(entry.name) == os.getpid():
+                continue
+            try:
+                if entry.stat().st_uid != os.getuid() and int(entry.name) != runtime_pid:
+                    continue
+                # Zombies retain a PID but no longer access the database.
+                stat_fields = (entry / 'stat').read_text().rsplit(')', 1)[1].split()
+                if stat_fields[0] == 'Z':
+                    continue
+                args = [os.fsdecode(arg) for arg in (entry / 'cmdline').read_bytes().split(b'\0') if arg]
+                # These non-dumpable OS managers do not open T3 databases. Their
+                # child services remain in the inventory and are checked normally.
+                if args == ['(sd-pam)'] or (args and args[0] in ('/usr/lib/systemd/systemd', '/lib/systemd/systemd') and '--user' in args):
+                    continue
+                executable = os.readlink(entry / 'exe').removesuffix(' (deleted)')
+                # Our SQLite transaction worker is expected to hold this DB open.
+                if int(stat_fields[1]) == os.getpid() and args[1:] == [str(Path(__file__).with_name('writer.cjs')), database]:
+                    continue
+                if executable == target or (args and args[0] == target):
+                    return True
+                name = Path(executable).name.lower()
+                if name in ('t3', 't3code', 't3-code', 't3 code', 't3 code (beta)'):
+                    return True
+                # This also catches user services and custom server wrappers.
+                for descriptor in (entry / 'fd').iterdir():
+                    try:
+                        if os.readlink(descriptor).removesuffix(' (deleted)') in db_files:
+                            return True
+                    except FileNotFoundError:
+                        continue
+                environment = dict(item.split(b'=', 1) for item in
+                    (entry / 'environ').read_bytes().split(b'\0') if b'=' in item)
+                appimage = environment.get(b'APPIMAGE')
+                if appimage and str(Path(os.fsdecode(appimage)).resolve()) == target:
+                    return True
+                if name in ('node', 'bun', 'electron'):
+                    if environment.get(b'T3CODE_HOME') == os.fsencode(str(home.resolve())):
+                        return True
+                    if any('server.asar/' in arg and 't3' in arg.lower() for arg in args[1:]):
+                        return True
+                    if int(entry.name) == runtime_pid:
+                        # A reused generic runtime PID cannot prove server ownership.
+                        raise SyncError('Recorded server PID has an ambiguous runtime; refusing to write.')
+            except (FileNotFoundError, ProcessLookupError):
+                # A process may exit between enumeration and inspection.
+                continue
+    except (OSError, ValueError, IndexError) as exc:
+        raise SyncError('Cannot inspect Linux processes; refusing to write.') from exc
+    return False
+
+
 def t3_running(home: Path, exe: Path) -> bool:
     if os.name == "nt":
         processes = dict(_windows_processes())
@@ -141,8 +214,9 @@ def t3_running(home: Path, exe: Path) -> bool:
             except (ValueError, KeyError, TypeError):
                 raise SyncError("Cannot verify T3 runtime ownership; refusing to write.")
         return False
-    # The installed launcher targets Windows; tests provide an explicit guard.
-    raise SyncError("Automatic process detection is supported on Windows only.")
+    if sys.platform == 'linux':
+        return _linux_running(home, exe)
+    raise SyncError("Automatic process detection is supported on Windows and Linux only.")
 
 
 @contextlib.contextmanager
@@ -163,7 +237,10 @@ def launch_lock(path: Path):
                 raise SyncError("Another auto-sync launcher is already running.") from exc
         else:
             import fcntl
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise SyncError("Another auto-sync launcher is already running.") from exc
         yield
     finally:
         # Closing releases the lock, including on exceptions.
@@ -380,7 +457,13 @@ def event_pair(thread_id, message, ordinal):
 
 
 def normalize_project_path(value):
-    value = str(value or '').replace('/', '\\')
+    value = str(value or '')
+    if not value:
+        return ''
+    # Preserve POSIX case and literal backslashes, even when testing on Windows.
+    if value.startswith('/') and not value.startswith('//'):
+        return posixpath.normpath(value)
+    value = value.replace('/', '\\')
     if value.startswith('\\\\?\\UNC\\'):
         value = '\\\\' + value[8:]
     elif value.startswith('\\\\?\\'):
@@ -599,7 +682,7 @@ def apply_plan(db_path: Path, plan, backup_dir: Path, guard, node_exe=None):
         raise SyncError("T3 is running. Updates are deferred until it is fully closed.")
     if not plan["events"]:
         return None
-    node_exe = node_exe or shutil.which("node.exe") or shutil.which("node")
+    node_exe = node_exe or shutil.which("node.exe" if os.name == "nt" else "node")
     if not node_exe:
         raise SyncError("Node.js 22.13+ with node:sqlite is required.")
     environment = dict(os.environ, NODE_NO_WARNINGS="1")
@@ -673,6 +756,11 @@ def run(config, apply=False, launch=False):
     state_dir = Path(config["state_dir"])
     if not exe.is_file():
         raise SyncError("T3 executable is missing; update config.json after moving T3.")
+    arguments = config.get('t3_args', [])
+    if not isinstance(arguments, list) or not all(isinstance(arg, str) and '\0' not in arg for arg in arguments):
+        raise SyncError('t3_args must be a list of argument strings.')
+    if any(arg == '--base-dir' or arg.startswith('--base-dir=') for arg in arguments):
+        raise SyncError('Use t3_home instead of --base-dir in t3_args so launch and sync use the same database.')
     with launch_lock(state_dir / "launch.lock"):
         report = {"version": VERSION, "status": "preview", "messages": 0, "threads": []}
         try:
@@ -692,11 +780,15 @@ def run(config, apply=False, launch=False):
             write_report(state_dir, report)
         if launch:
             environment = dict(os.environ, T3CODE_HOME=str(home))
-            subprocess.Popen([str(exe)], cwd=str(exe.parent), close_fds=True, env=environment)
+            options = {'start_new_session': True, 'stdin': subprocess.DEVNULL,
+                       'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL} if sys.platform == 'linux' else {}
+            subprocess.Popen([str(exe)] + arguments, cwd=str(exe.parent), close_fds=True, env=environment, **options)
         return report
 
 
 def main():
+    if sys.platform == 'linux':
+        os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=Path(__file__).with_name("config.json"))
     parser.add_argument("--apply", action="store_true", help="Append events, only when T3 is stopped")

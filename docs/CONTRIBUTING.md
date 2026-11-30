@@ -1,12 +1,12 @@
 # Contributing
 
-This preview supports Windows and one T3 database schema. Linux and macOS contributions are welcome, but support must be backed by platform-specific tests and real T3 validation.
+This preview supports Windows and Linux with one T3 database schema. Platform claims must be backed by platform-specific tests and real T3 validation; record limitations in VERIFICATION.md. macOS is not supported yet.
 
 Run all tests and the package builder before opening a change:
 
 ```powershell
 python -m unittest discover -s tests -p "test_*.py" -v
-python scripts/build_package.py
+python scripts/build_package.py --platform all
 ```
 
 Use synthetic messages and a schema-only fixture. Never commit config files, transcripts, SQLite databases, local logs, backups, credentials or personal paths. An issue report should contain only the environment and a redacted error reason.

@@ -12,9 +12,13 @@ Default T3 data directory: `%USERPROFILE%\.t3\userdata`.
 
 Default auto-sync backup directory: `%USERPROFILE%\.t3\codex-autosync\backups`.
 
+On Linux these defaults are `~/.t3/userdata` and `~/.t3/codex-autosync/backups`. The same stopped-app and WAL/SHM precautions apply.
+
 Custom `T3CODE_HOME` installations use the corresponding `userdata` and `codex-autosync` subdirectories.
 
 ## Remove the launcher
+
+On Linux, run `sh Install.sh --uninstall` from the extracted package (`sh scripts/Install.sh --uninstall` from a source checkout). Include `--install-dir /custom/path` for a custom installation. Use `--preview` to inspect first. Only known program files and this installation's generated `.desktop` entries are removed; history, backups, logs and caches are preserved. Unrelated launchers remain untouched. The following shortcut restoration steps apply to Windows.
 
 1. Start T3 using its original executable whenever you want to bypass auto-sync.
 2. Restore any previous shortcuts from `codex-autosync\shortcut-backups`, or create a new shortcut to the original T3 executable.

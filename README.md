@@ -2,9 +2,9 @@
 
 Import missing Codex chats and refresh existing history in matching T3 projects before launch.
 
-[한국어 안내](README.ko.md) · [Windows download](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.1.0-windows-preview) · [Recovery](docs/RECOVERY.md) · [Roadmap](docs/github.md)
+[한국어 안내](README.ko.md) · [Windows / Linux downloads](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.2.0-preview) · [Linux guide](docs/LINUX.md) · [Recovery](docs/RECOVERY.md)
 
-**Windows preview.** Tested with T3 Code **0.1.9**, database migration **81** and a specific schema fingerprint. Other schemas are rejected before writing. Linux and macOS are not supported yet. This is an independent community tool, unaffiliated with T3 Tools or OpenAI.
+**1.2.0 adds a Linux preview.** Windows and Linux target T3 Code **0.1.9**, database migration **81** and a specific schema fingerprint. Other schemas are rejected before writing. See [verification scope](docs/VERIFICATION.md); macOS remains unsupported. This is an independent community tool, unaffiliated with T3 Tools or OpenAI.
 
 ## The problem
 
@@ -21,7 +21,7 @@ Requirements:
 - Local Codex history at `CODEX_HOME` or `%USERPROFILE%\.codex`.
 - Python 3.9+ with `pythonw.exe`, and Node.js 22.13+ with modern SQLite/FTS5. Local validation used Python 3.9 and Node.js 24.15.
 
-1. Download **T3-Codex-AutoSync-Windows.zip** from the [Windows preview release](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.1.0-windows-preview).
+1. Download **T3-Codex-AutoSync-Windows.zip** from the [preview release](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.2.0-preview).
 2. Extract the archive, then run **Install.cmd**. Review the source before running it. Windows may display a warning because these scripts are unsigned.
 3. The installer finds the local executables, checks the database schema, and **automatically creates a desktop shortcut named T3 Code (Auto Sync)**. You do not need to create it yourself. It does not download dependencies or modify the T3 database.
 4. **Wait for Codex to finish its final reply**, fully exit T3, then reopen it using **T3 Code (Auto Sync)** from the desktop.
@@ -61,6 +61,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 -T
 
 Optional installer arguments: `-PythonExe`, `-NodeExe`, `-T3Home`, `-CodexHome`, `-InstallDir`, `-ShortcutDir`, `-SkipExistingShortcuts` and `-Preview`. `T3CODE_HOME` and `CODEX_HOME` take precedence over their default user directories.
 
+## Install on Linux
+
+Download **T3-Codex-AutoSync-Linux.tar.gz** from the [1.2.0 preview release](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.2.0-preview). With Python 3.9+, Node.js 22.13+ and compatible T3/Codex data already available, extract it and run:
+
+```sh
+cd T3-Codex-AutoSync-Linux
+sh Install.sh --t3-exe /absolute/path/to/T3.AppImage --preview
+sh Install.sh --t3-exe /absolute/path/to/T3.AppImage
+```
+
+Use your actual AppImage, unpacked desktop executable or standalone `t3` binary. The installer creates **T3 Code (Auto Sync)** in your applications menu. Original launchers remain unchanged. Use `--desktop-dir /path/to/Desktop` for an additional desktop file. Wait for Codex's final reply, fully stop T3, then launch the new entry. Re-run the installer to upgrade.
+
+Linux uses `/proc` process/server checks, a nonblocking file lock and case-sensitive project matching. The Linux and T3 processes must run as the same user in the same PID namespace. See the [Linux guide](docs/LINUX.md) for custom arguments/data paths, uninstall instructions and packaging limitations.
+
 ## How it works
 
 1. Check whether the T3 app or its recorded server is running.
@@ -96,7 +110,7 @@ After a first scan, a compressed private cache stores selected records and a byt
 
 ## Status, backups and removal
 
-Defaults:
+Windows defaults (Linux uses the corresponding `~/.t3/` paths):
 
 - Program: `%USERPROFILE%\.t3\tools\codex-autosync`
 - Status and backups: `%USERPROFILE%\.t3\codex-autosync`
@@ -112,17 +126,17 @@ Backups and caches contain private conversation data. Do not upload them. The ca
 
 No third-party Python or npm packages are required.
 
-Source code lives in `src/`, Windows installation and packaging scripts in `scripts/`, synthetic tests in `tests/`, and supporting documentation in `docs/`. To install from a source checkout, run `scripts\Install.cmd`. The release ZIP keeps `Install.cmd` at the top for convenience.
+Source code lives in `src/`, installation and packaging scripts in `scripts/`, synthetic tests in `tests/`, and supporting documentation in `docs/`. From a source checkout, run `scripts\Install.cmd` on Windows or `sh scripts/Install.sh` on Linux. Release archives keep their installer at the top.
 
 ```powershell
 python -m unittest discover -s tests -p "test_*.py" -v
 python -m compileall -q src scripts tests
 node --check src/writer.cjs
 node --check scripts/check-runtime.cjs
-python scripts/build_package.py
+python scripts/build_package.py --platform all
 ```
 
-The database tests use a schema-only T3 fixture and synthetic messages. Installer tests create isolated temporary directories and never launch the dummy T3 executable. The Windows CI workflow runs the tests and builds the public-file-only archive.
+The database tests use a schema-only T3 fixture and synthetic messages. Installer tests use isolated temporary directories; Linux launch tests use disposable helper executables. Windows and Linux CI run the applicable platform tests. Distribution builders package only the public allowlists.
 
 The generated `config.json` is local and ignored by Git. After installation:
 
