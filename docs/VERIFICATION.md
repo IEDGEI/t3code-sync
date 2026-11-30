@@ -24,7 +24,7 @@ Reproduction: `scripts/verify_macos_t3.py` (opt-in; accepts an official standalo
 
 ### Apple Silicon and remaining limits
 
-Apple Silicon CI is configured for native macOS 26, including the official T3 0.1.9 Darwin ARM64 standalone server. Its final result is pending runner assignment; Intel results alone do not establish Apple Silicon acceptance.
+Apple Silicon CI is configured for native macOS 15, including the official T3 0.1.9 Darwin ARM64 standalone server. Its final result is pending runner assignment; Intel results alone do not establish Apple Silicon acceptance.
 
 Actual T3 window rendering, Finder/Gatekeeper/Dock behavior on a user's Mac, physical hardware, Rosetta, all macOS versions, sandboxed distributions and real launchd-service deployments are not certified by these checks. Launch Services was exercised with our generated app and a disposable target; actual T3 validation used its backend/CLI. No claim is made about other T3 schemas. Follow [the Mac guide](MACOS.md) to check a real user installation.
 
