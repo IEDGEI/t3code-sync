@@ -47,6 +47,9 @@ async function main() {
       }
       await evaluate(`(() => {
         const title = 'Native Mac acceptance';
+        const thread = [...document.querySelectorAll('li[data-thread-item]')]
+          .find(el => el.textContent.includes(title));
+        if (thread) { thread.click(); return; }
         const candidates = [...document.querySelectorAll('a,button,[role="link"],[role="button"]')]
           .filter(el => el.textContent.includes(title) || el.getAttribute('title') === title)
           .sort((a,b) => a.textContent.length - b.textContent.length);
