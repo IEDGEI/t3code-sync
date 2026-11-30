@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import autosync as a
 
 
-def verify(binary):
+def verify(binary, entry=None):
     if sys.platform != 'darwin':
         raise RuntimeError('Native macOS is required.')
     os.umask(0o077)
@@ -27,10 +27,13 @@ def verify(binary):
         codex.mkdir()
         project.mkdir()
         environment = dict(os.environ, T3CODE_HOME=str(home))
+        if entry:
+            environment['ELECTRON_RUN_AS_NODE'] = '1'
+        prefix = [str(binary)] + ([str(entry)] if entry else [])
         server = None
 
         def cli(*args):
-            result = subprocess.run([str(binary), *args, '--base-dir', str(home)], cwd=str(project),
+            result = subprocess.run([*prefix, *args, '--base-dir', str(home)], cwd=str(project),
                 env=environment, capture_output=True, text=True, timeout=60)
             if result.returncode:
                 raise RuntimeError(result.stderr + result.stdout)
@@ -38,7 +41,7 @@ def verify(binary):
 
         def start():
             nonlocal server
-            server = subprocess.Popen([str(binary), 'serve', '--base-dir', str(home)],
+            server = subprocess.Popen([*prefix, 'serve', '--base-dir', str(home)],
                 cwd=str(project), env=environment, stdout=log, stderr=log)
             deadline = time.monotonic() + 90
             while time.monotonic() < deadline:
@@ -112,5 +115,6 @@ def verify(binary):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary', type=Path)
+    parser.add_argument('--entry', type=Path, help='Bundled desktop CLI entry; enables ELECTRON_RUN_AS_NODE')
     args = parser.parse_args()
-    verify(args.binary.resolve())
+    verify(args.binary.resolve(), args.entry)

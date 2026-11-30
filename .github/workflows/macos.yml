@@ -53,3 +53,23 @@ jobs:
           test -n "$binary"
           cd "$GITHUB_WORKSPACE"
           python scripts/verify_macos_t3.py "$binary"
+      - name: Verify official Intel T3 desktop bundled CLI
+        if: matrix.runner == 'macos-15-intel'
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/T3-Code-0.1.9-x64.zip"
+          curl --fail --location --retry 3 -o "$archive" https://github.com/pingdotgg/t3code/releases/download/v0.1.9/T3-Code-0.1.9-x64.zip
+          # SHA-256 from the official GitHub release asset's digest field.
+          echo "6585ed6ececd9ca9312798a1e3a6fc6d7e087be4535bad6f478c4cb7f472c69b  $archive" | shasum -a 256 -c -
+          ditto -x -k "$archive" "$RUNNER_TEMP/t3-desktop"
+          python - "$RUNNER_TEMP/t3-desktop" <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'scripts')
+          from install_macos import bundle_executable
+          from verify_macos_t3 import verify
+          app = next(Path(sys.argv[1]).glob('*.app'))
+          exe = bundle_executable(app)
+          entry = app / 'Contents/Resources/app.asar/apps/server/dist/bin.mjs'
+          verify(exe, entry)
+          PY
