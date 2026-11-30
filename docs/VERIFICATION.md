@@ -4,7 +4,9 @@
 
 Release target: `v1.2.0-preview`. Validation date: 2026-12-01 (KST).
 
-Local environments: Windows with Python 3.13.14 / Node 26.13.1; Ubuntu 24.04.1 x86_64 under WSL2 (kernel 6.6.87.2) with Python 3.12.3 / native Node 24.15.0. Linux CI also exercises Python 3.9 with Node 22.13.0; Windows CI covers Python 3.9 and 3.12.
+Local environments: Windows with Python 3.13.14 / Node 26.13.1; Ubuntu 24.04.1 x86_64 under WSL2 (kernel 6.6.87.2) with Python 3.12.3 / native Node 24.15.0. Linux CI exercises Python 3.9 with Node 24.15.0 and Python 3.12 with Node 24; Windows CI covers Python 3.9 and 3.12.
+
+An initial CI run exposed that stock Node 22.13.0 lacks SQLite FTS5. The existing runtime check correctly rejects it; this was reproduced locally and CI now explicitly checks that rejection before switching to the tested runtime. Node 24.15+ is recommended in the installation guide.
 
 The suite discovers 72 tests: Linux passed 68 with four Windows-only skips. Windows passed the 58 applicable tests (Linux-only checks are skipped). Python compilation, JavaScript syntax and archive checks also passed.
 

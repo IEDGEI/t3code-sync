@@ -18,7 +18,7 @@ jobs:
       matrix:
         include:
           - python: '3.9'
-            node: '22.13.0'
+            node: '24.15.0'
           - python: '3.12'
             node: '24'
     steps:
@@ -29,6 +29,19 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: matrix.python == '3.9'
+        with:
+          node-version: '22.13.0'
+          package-manager-cache: false
+      - name: Reject Node builds without SQLite FTS5
+        if: matrix.python == '3.9'
+        run: |
+          if node scripts/check-runtime.cjs > runtime-check.log 2>&1; then
+            echo 'Expected stock Node 22.13.0 to be rejected for missing FTS5'
+            exit 1
+          fi
+          python -c "from pathlib import Path; assert 'fts5' in Path('runtime-check.log').read_text().lower()"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
@@ -37,6 +50,7 @@ jobs:
           python -m compileall -q src scripts tests
           node --check src/writer.cjs
           node --check scripts/check-runtime.cjs
+          node scripts/check-runtime.cjs
           sh -n scripts/Install.sh
       - name: Run synthetic sync and Linux installer tests
         run: python -m unittest discover -s tests -p 'test_*.py' -v

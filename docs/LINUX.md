@@ -2,6 +2,8 @@
 
 Linux support is available for local Codex history and T3 Code 0.1.9 / migration 81 with the pinned schema. The launcher uses Python 3.9+ and Node.js 22.13+ with modern SQLite/FTS5. No additional Python/npm packages, model calls or cloud services are involved.
 
+Use the tested **Node.js 24.15 or newer** runtime. Stock Node 22.13 has no SQLite FTS5 module and is rejected before installation; checking only its version would be insufficient.
+
 ## Install
 
 1. Start T3 once and add your project folders. Local Codex history must already exist at `~/.codex` (or `CODEX_HOME`).
