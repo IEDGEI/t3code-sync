@@ -246,7 +246,7 @@ class MacInstallerTests(unittest.TestCase):
         self.ok(self.call())
         app = self.applications / installer.APP_NAME
         # Exercise the compiled native AppleScript app, including both quoting layers.
-        process = subprocess.run([str(app / 'Contents/MacOS/applet')], capture_output=True, text=True, timeout=90)
+        process = subprocess.run(['/usr/bin/open', '-W', '-n', str(app)], capture_output=True, text=True, timeout=45)
         self.assertEqual(process.returncode, 0, process.stderr)
         deadline = time.monotonic() + 10
         while not marker.exists() and time.monotonic() < deadline:

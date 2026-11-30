@@ -38,3 +38,18 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_*.py' -v
       - name: Build public distributions
         run: python scripts/build_package.py --platform all
+      - name: Verify official T3 0.1.9 on native Apple Silicon
+        if: matrix.runner == 'macos-15'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/t3-official"
+          cd "$RUNNER_TEMP/t3-official"
+          base=https://github.com/pingdotgg/t3code/releases/download/v0.1.9
+          curl --fail --location --retry 3 -o t3-0.1.9-darwin-arm64.tar.gz "$base/t3-0.1.9-darwin-arm64.tar.gz"
+          curl --fail --location --retry 3 -o SHA256SUMS "$base/SHA256SUMS"
+          grep ' t3-0.1.9-darwin-arm64.tar.gz$' SHA256SUMS | shasum -a 256 -c -
+          tar -xzf t3-0.1.9-darwin-arm64.tar.gz
+          binary=$(find "$RUNNER_TEMP/t3-official" -type f -name t3 -perm -100 | head -1)
+          test -n "$binary"
+          cd "$GITHUB_WORKSPACE"
+          python scripts/verify_macos_t3.py "$binary"

@@ -88,6 +88,9 @@ def running(home, exe, error_type):
                 raise OSError('Open database handles cannot be inspected: ' + handles.stderr.strip())
             holders = set()
             for line in handles.stdout.splitlines():
+                # Apple's older lsof includes descriptor records even with -Fp.
+                if line.startswith('f') and holders:
+                    continue
                 if not line.startswith('p') or not line[1:].isdigit():
                     raise ValueError('Invalid open-file inventory')
                 holders.add(int(line[1:]))
