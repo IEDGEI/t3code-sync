@@ -8,6 +8,8 @@
 - Package a Mac ZIP with executable `Install.command`, LF line endings and public allowlists/checksums.
 - Add native Intel/Apple Silicon macOS CI, real Launch Services activation tests and opt-in acceptance with the official T3 0.1.9 Apple Silicon server. Keep the pinned migration/schema unchanged.
 - Document Mac installation, custom locations, complete app/server exit and checks on a user's own Mac. See VERIFICATION.md for actual results and GUI limitations.
+- Protect unrelated files and symlinked destinations, reject installation inside the original T3 app, serialize installation/removal with sync, and restore the old launcher if app replacement fails.
+- Extend acceptance tests to native Intel and ARM64 official desktop apps, opening the settled chat and checking the newly synchronized answer in the actual window.
 
 ## 1.2.0 — Windows and Linux preview
 

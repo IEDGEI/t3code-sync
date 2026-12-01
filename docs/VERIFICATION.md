@@ -4,15 +4,20 @@
 
 Release target: `v1.3.0-preview`. Validation date: 2026-12-01 (KST).
 
-Native Intel macOS 15 CI with Python 3.12.10 and Node 24.15.0 passed all 63 applicable tests (81 discovered, 18 platform-specific skips). The suite exercises executable/helper identity, open database handles, stale/malformed/ambiguous server PIDs, restricted process inspection, cross-process locks, renamed app bundles, Unicode/space/shell-special-character paths, extracted-ZIP permissions, preview/schema refusal without writes, installation/reinstallation/removal, unrelated-item preservation, local code-signature verification and actual Launch Services (`open`) activation of the generated AppleScript app. That app imported two messages before launching a disposable executable with the intended `T3CODE_HOME`; a second apply added no duplicates.
+Native Intel and Apple Silicon macOS 15 CI with Python 3.12.10 and Node 24.15.0 each passed all 68 applicable tests (86 discovered, 18 platform-specific skips). The suite exercises executable/helper identity, open database handles, stale/malformed/ambiguous server PIDs, restricted process inspection, cross-process locks, renamed app bundles, Unicode/space/shell-special-character paths, extracted-ZIP permissions, preview/schema refusal without writes, installation/reinstallation/removal, unrelated-item preservation, local code-signature verification and actual Launch Services (`open`) activation of the generated AppleScript app. That app imported two messages before launching a disposable executable with the intended `T3CODE_HOME`; a second apply added no duplicates.
 
 The first native run exposed that Apple's older `lsof -Fp` also emits descriptor records. The parser now accepts those records while rejecting malformed inventories; running-database checks and actual launcher tests pass after this correction.
 
-Windows CI (Python 3.9/3.12) and Ubuntu Linux CI passed their applicable regression suites. Local Windows with Python 3.9 / Node 24.15 also passed 59 applicable tests (22 skips). Compilation, JavaScript syntax, public archive contents, executable ZIP permissions and internal/external checksums were checked.
+Windows CI (Python 3.9/3.12) and Ubuntu Linux CI passed their applicable regression suites. Local Windows with Python 3.9 / Node 24.15 also passed 61 applicable tests (25 skips). Compilation, JavaScript syntax, public archive contents, executable ZIP permissions and internal/external checksums were checked.
 
-### Actual T3 on Intel macOS
+### Actual T3 on Intel and Apple Silicon macOS
 
-The official `T3-Code-0.1.9-x64.zip` desktop distribution was verified against its official GitHub release asset SHA-256 (`6585ed6ececd9ca9312798a1e3a6fc6d7e087be4535bad6f478c4cb7f472c69b`). Its bundled executable and CLI were run natively using upstream's `ELECTRON_RUN_AS_NODE` entry point, with isolated data and synthetic Codex transcripts. No user conversation database or provider/model turn was used.
+The official desktop distributions were verified against their official GitHub release asset SHA-256 values:
+
+- Intel `T3-Code-0.1.9-x64.zip`: `6585ed6ececd9ca9312798a1e3a6fc6d7e087be4535bad6f478c4cb7f472c69b`.
+- Apple Silicon `T3-Code-0.1.9-arm64.zip`: `03ef426e66ac5b16700188596c1394f448586b8ab7cc379e1e321b29f2c4597e`.
+
+Their bundled executables and CLIs ran natively using upstream's `ELECTRON_RUN_AS_NODE` entry point, with isolated data and synthetic Codex transcripts. The official Darwin ARM64 standalone server was also tested. No user conversation database or provider/model turn was used.
 
 - The database created by the actual Mac server matched migration 81 and the unchanged schema fingerprint `0adb585032548396648a76542b93c8415ce075fbe9063be34948ffe4f04f5c50`.
 - Preview planned two messages; apply imported them; the next apply returned `up_to_date`.
@@ -22,11 +27,17 @@ The official `T3-Code-0.1.9-x64.zip` desktop distribution was verified against i
 
 Reproduction: `scripts/verify_macos_t3.py` (opt-in; accepts an official standalone binary or a desktop executable with `--entry`). The Mac workflow downloads official T3 into disposable runner storage; no T3 binary is redistributed in our packages.
 
-### Apple Silicon and remaining limits
+### Actual desktop window and review fixes
 
-Apple Silicon CI is configured for native macOS 15, including the official T3 0.1.9 Darwin ARM64 standalone server. Its final result is pending runner assignment; Intel results alone do not establish Apple Silicon acceptance.
+On both Intel and ARM64, acceptance installed the actual Mac launcher against the database created by the official desktop app, appended a second completed synthetic Codex turn, and ran the generated compiled AppleScript launcher. It synchronized the two new messages before opening the real T3 app. A loopback-only debugging probe expanded the Settled group, selected the imported chat and confirmed that **Mac GUI answer** appeared in the actual window. The transcript stayed unchanged, the database and new backup passed integrity checks, and another apply while the GUI ran was deferred. The debugging flags exist only in disposable CI test configuration and are not added by the installer.
 
-Actual T3 window rendering, Finder/Gatekeeper/Dock behavior on a user's Mac, physical hardware, Rosetta, all macOS versions, sandboxed distributions and real launchd-service deployments are not certified by these checks. Launch Services was exercised with our generated app and a disposable target; actual T3 validation used its backend/CLI. No claim is made about other T3 schemas. Follow [the Mac guide](MACOS.md) to check a real user installation.
+The first GUI probe failed because the Settled group was collapsed and its click targeted the container instead of the clickable row. The probe now follows the actual UI without modifying application state directly. Both architectures passed after that correction. [Native macOS run with official CLI and GUI acceptance](https://github.com/IEDGEI/t3code-sync/actions/runs/46573105886).
+
+Review also found and fixed installer edge cases: unrelated program files or symlinked destinations are refused, installation inside the original T3 app is refused, installation/removal shares the sync lock, and a failed app replacement restores the prior launcher. Regression tests cover these behaviors, including preservation of external files and existing launcher state.
+
+### Remaining limits
+
+Finder/Launch Services activation of the generated app is covered with a disposable target, and the compiled launcher is covered with real T3 window rendering on disposable CI runners. Gatekeeper/quarantine prompts and Dock behavior on a user's Mac, physical hardware, Rosetta, all macOS versions, sandboxed distributions and real launchd-service deployments are not certified by these checks. The generated app is ad-hoc signed, not notarized. No claim is made about other T3 schemas. Follow [the Mac guide](MACOS.md) to check a real user installation.
 
 ## 1.2.0 Linux preview
 
@@ -52,7 +63,7 @@ The official `t3-0.1.9-linux-x64.tar.gz` standalone server ran with fresh isolat
 
 ### Limits
 
-WSL2 Linux userspace and the official standalone x64 server were tested. A physical Linux laptop, AppImage graphical window, desktop trust prompts, ARM64, Nix, sandboxed Flatpak/Snap, and an actual systemd-installed T3 service were not validated. The guard checks the service process rather than its service unit; background-handle tests and real foreground server checks do not certify every service configuration. macOS remains unsupported. No claim is made about other T3 schemas. Automated CI does not replace real application validation.
+WSL2 Linux userspace and the official standalone x64 server were tested. A physical Linux laptop, AppImage graphical window, desktop trust prompts, ARM64, Nix, sandboxed Flatpak/Snap, and an actual systemd-installed T3 service were not validated. The guard checks the service process rather than its service unit; background-handle tests and real foreground server checks do not certify every service configuration. At the 1.2.0 release macOS was unsupported; see the 1.3.0 results above. No claim is made about other T3 schemas. Automated CI does not replace real application validation.
 
 ## Historical Windows 1.1.0 validation
 

@@ -4,7 +4,7 @@ Import missing Codex chats and refresh existing history in matching T3 projects 
 
 [한국어 안내](README.ko.md) · [Windows / Linux / macOS downloads](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview) · [Linux guide](docs/LINUX.md) · [macOS guide](docs/MACOS.md) · [Recovery](docs/RECOVERY.md)
 
-**1.3.0 adds a macOS preview.** Windows, Linux and macOS target T3 Code **0.1.9**, database migration **81** and a specific schema fingerprint. Other schemas are rejected before writing. See [verification scope](docs/VERIFICATION.md). Native Mac checks and remaining GUI limits are recorded there. This is an independent community tool, unaffiliated with T3 Tools or OpenAI.
+**1.3.0 adds a macOS preview.** Windows, Linux and macOS target T3 Code **0.1.9**, database migration **81** and a specific schema fingerprint. Other schemas are rejected before writing. See [verification scope](docs/VERIFICATION.md). Intel and Apple Silicon macOS 15 each passed 68 applicable tests and real T3 chat-window acceptance. Remaining Gatekeeper/Dock and platform limits are recorded there. This is an independent community tool, unaffiliated with T3 Tools or OpenAI.
 
 ## The problem
 

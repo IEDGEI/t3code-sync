@@ -16,6 +16,8 @@ Installation creates **T3 Code (Auto Sync).app** in `~/Applications` and a link 
 
 Program files default to `~/.t3/tools/codex-autosync`. You can delete the extracted download after successful installation; keep the installed program folder. Re-run the latest installer to upgrade. For a custom location, keep using the same `--install-dir` when upgrading; an unrelated launcher with the same name is preserved and causes an error.
 
+Choose a dedicated installation folder outside the original T3 application. The installer rejects conflicting existing program files and symlinked destinations. Installation/removal pauses with an error if Auto Sync is busy; let it finish and rerun the installer. If replacing the generated app fails, the previous launcher is restored.
+
 ```sh
 sh Install.command --t3-app '/Applications/Your T3.app' \
   --install-dir "$HOME/Tools/t3code-sync" --node-exe /opt/homebrew/bin/node

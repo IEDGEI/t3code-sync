@@ -1,6 +1,6 @@
 # t3code-sync — T3 Codex 자동 갱신
 
-**1.3.0에서 macOS 미리보기 버전이 추가되었습니다.** Windows·Linux·macOS에서 T3 Code 0.1.9 / 데이터베이스 마이그레이션 81 및 지정된 스키마를 대상으로 동작합니다. [검증 범위](docs/VERIFICATION.md)를 확인하세요. Mac의 자동 검사 결과와 남은 GUI 검증 범위도 문서에 기록합니다. T3 Tools 및 OpenAI와 무관한 독립 커뮤니티 도구입니다.
+**1.3.0에서 macOS 미리보기 버전이 추가되었습니다.** Windows·Linux·macOS에서 T3 Code 0.1.9 / 데이터베이스 마이그레이션 81 및 지정된 스키마를 대상으로 동작합니다. [검증 범위](docs/VERIFICATION.md)를 확인하세요. Intel·M 계열 macOS 15에서 각각 68개 검사와 공식 T3 앱의 실제 대화 화면 표시 검사를 통과했습니다. 사용자 Mac의 Gatekeeper·Dock 등 남은 확인 범위는 검증 문서를 참고하세요. T3 Tools 및 OpenAI와 무관한 독립 커뮤니티 도구입니다.
 
 [Windows / Linux / macOS 다운로드](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview) · [Linux 상세 안내](docs/LINUX.md) · [macOS 상세 안내](docs/MACOS.md) · [English](README.md) · [복구 및 제거](docs/RECOVERY.md)
 
