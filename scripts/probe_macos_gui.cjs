@@ -49,7 +49,17 @@ async function main() {
         const title = 'Native Mac acceptance';
         const thread = [...document.querySelectorAll('li[data-thread-item]')]
           .find(el => el.textContent.includes(title));
-        if (thread) { thread.click(); return; }
+        if (thread) {
+          const row = thread.querySelector('[data-sidebar-row]');
+          if (row) row.click();
+          return;
+        }
+        const shelf = document.querySelector('[data-testid="sidebar-settled-shelf-toggle"]');
+        if (shelf && shelf.getAttribute('aria-expanded') !== 'true' && !shelf.dataset.probeOpened) {
+          shelf.dataset.probeOpened = 'true';
+          shelf.click();
+          return;
+        }
         const candidates = [...document.querySelectorAll('a,button,[role="link"],[role="button"]')]
           .filter(el => el.textContent.includes(title) || el.getAttribute('title') === title)
           .sort((a,b) => a.textContent.length - b.textContent.length);
