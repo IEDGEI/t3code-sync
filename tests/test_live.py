@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import shutil
 import sqlite3
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -51,7 +52,7 @@ class LivePlanTests(unittest.TestCase):
 
     def test_removed_source_still_produces_archive_without_erasing_text(self):
         plan = live_worker.plan_update(self.config)
-        a.save_archive_state(self.state / 'archive-state.json', plan['archiveState'])
+        a.save_archive_state(self.state / 'archive-state.json', json.loads(plan['archiveStateJson']))
         with sqlite3.connect(str(self.f.codex / 'state_5.sqlite'), factory=a.ClosingConnection) as db:
             db.execute('DELETE FROM threads')
         plan = live_worker.plan_update(self.config)
@@ -103,6 +104,20 @@ class LivePlanTests(unittest.TestCase):
             live_worker.plan_update(self.config)
         self.assertEqual(len(list(backups.glob('statev2-before-live-*.sqlite'))), 2)
         self.assertEqual(manual.read_bytes(), b'manual recovery backup')
+
+    def test_archive_identity_survives_javascript_integer_precision_boundary(self):
+        read = a.read_sources
+        identity = 2 ** 60 + 7
+        def sources(home):
+            values, roots, signature = read(home)
+            roots.identity[-1] = identity
+            return values, roots, signature
+        with patch.object(a, 'read_sources', side_effect=sources):
+            plan = live_worker.plan_update(self.config)
+        result = subprocess.run(['node','-e',
+            "process.stdout.write(JSON.parse(require('node:fs').readFileSync(0,'utf8')).archiveStateJson)"],
+            input=json.dumps(plan),capture_output=True,text=True,encoding='utf-8',check=True)
+        self.assertEqual(json.loads(result.stdout)['identity'][-1], identity)
 
 
 if __name__ == '__main__':

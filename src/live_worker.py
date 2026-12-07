@@ -77,8 +77,11 @@ def plan_update(config):
             for path in older:
                 if path.resolve().parent == backups.resolve():
                     path.unlink()
+        # Windows inode values can exceed JavaScript's exact integer range.
+        # Carry the baseline as opaque JSON so the server never rounds them.
+        plan['archiveStateJson'] = a.json_text(plan['archiveState'])
         return {k:plan[k] for k in ('snapshot','events','messages','remainingMessages','retryBatch',
-                                  'backup','archiveState','threads','projects') if k in plan}
+                                  'backup','archiveStateJson','threads','projects') if k in plan}
 
 
 def main():

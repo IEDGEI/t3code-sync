@@ -27,7 +27,7 @@ PC는 켜져 있어야 합니다. 완료된 답변을 기본 30초 간격으로 
 
 Live mode는 **Windows x64 T3 0.1.14** 전용 미리보기입니다. 알 수 없는 서버 파일에서는 활성화를 거부합니다. Mac/Linux/Windows ARM의 Live mode 검증을 주장하지 않습니다. Mac/Linux 공개 설치본은 기존 1.3.0을 유지합니다.
 
-로컬 Windows에서 128개 검사 중 103개 통과, 다른 OS 전용 25개 제외. 공식 T3 서버와 두 개의 인증된 WebSocket 클라이언트를 사용해 재접속 없는 새 메시지 수신, 중복 방지, 새 채팅 가져오기, 두 채팅·프로젝트 보관, 메시지 보존, 백업·DB 무결성 및 백그라운드 서버 시작·재사용·종료를 확인했습니다. 실제 두 번째 기기의 계정·네트워크 연결은 사용 환경에서 확인해야 합니다. [검증 상세](https://github.com/IEDGEI/t3code-sync/blob/main/docs/VERIFICATION.md).
+로컬 Windows에서 129개 검사 중 104개 통과, 다른 OS 전용 25개 제외. 공식 T3 서버와 두 개의 인증된 WebSocket 클라이언트를 사용해 재접속 없는 새 메시지 수신, 중복 방지, 새 채팅 가져오기, 두 채팅·프로젝트 보관, 메시지 보존, 백업·DB 무결성 및 백그라운드 서버 시작·재사용·종료를 확인했습니다. 실제 두 번째 기기의 계정·네트워크 연결은 사용 환경에서 확인해야 합니다. [검증 상세](https://github.com/IEDGEI/t3code-sync/blob/main/docs/VERIFICATION.md).
 
 ---
 

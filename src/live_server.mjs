@@ -25,9 +25,9 @@ export function start(ctx) {
     let lastStamp=null;
     let lastCheck=0;
     let stage='startup';
-    const saveArchiveState=async state=>{
+    const saveArchiveState=async stateJson=>{
       const filename=path.join(config.state_dir,'archive-state.json');
-      await fs.writeFile(filename+'.live.tmp',JSON.stringify(state));
+      await fs.writeFile(filename+'.live.tmp',stateJson);
       await fs.rename(filename+'.live.tmp',filename);
     };
     const report=async data=>{
@@ -66,7 +66,7 @@ export function start(ctx) {
       if(!plan.events.length) {
         lastStamp=stamp;
         lastCheck=Date.now();
-        yield* fx.tryPromise(()=>saveArchiveState(plan.archiveState));
+        yield* fx.tryPromise(()=>saveArchiveState(plan.archiveStateJson));
         yield* fx.tryPromise(()=>report({status:'up_to_date',messages:0,skipped:plan.threads.filter(t=>t.status==='skipped').length}));
         return;
       }
@@ -109,7 +109,7 @@ export function start(ctx) {
         if(!plan.remainingMessages && !plan.retryBatch) lastStamp=stamp;
         lastCheck=Date.now();
         stage='save-status';
-        yield* fx.tryPromise(()=>saveArchiveState(plan.archiveState));
+        yield* fx.tryPromise(()=>saveArchiveState(plan.archiveStateJson));
         yield* fx.tryPromise(()=>report({status:'synced',messages:plan.messages,events:committed,backup:plan.backup}));
       } else yield* fx.tryPromise(()=>report({status:'retry_t3_changed',messages:0}));
     });
