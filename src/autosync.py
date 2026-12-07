@@ -21,7 +21,7 @@ import sys
 from typing import Any, Dict, List, Optional
 from transcripts import TranscriptError as SyncError, scan as scan_transcript, verify_guard
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 SUPPORTED_MIGRATION = 81
 SCHEMA_TABLES = (
     "orchestration_events", "orchestration_v2_projection_threads",
@@ -538,6 +538,55 @@ def metadata_event(thread):
             'type':'thread.metadata-updated', 'occurredAt':thread['updatedAt'], 'payload':thread}
 
 
+def verify_empty_import(db, thread, native):
+    """Only seed a T3-created Codex link with no past or current native activity."""
+    tid = thread['id']
+    lineage = thread.get('lineage') or {}
+    if (tid != 'import:codex:' + native or thread.get('providerInstanceId') != 'codex'
+            or thread.get('archivedAt') or thread.get('deletedAt')
+            or any(thread.get(k) for k in ('branch', 'worktreePath', 'forkedFrom', 'delegatedFrom', 'handoff'))
+            or any(lineage.get(k) for k in ('parentThreadId', 'relationshipToParent', 'sideChat', 'workflowStep'))):
+        raise SyncError('Empty chat has native or fork settings; left unchanged.')
+    for table in ('orchestration_v2_projection_messages', 'orchestration_v2_projection_turn_items',
+                  'orchestration_v2_projection_runs', 'orchestration_v2_turn_item_positions', 'provider_session_runtime'):
+        if db.execute('SELECT 1 FROM ' + table + ' WHERE thread_id=? LIMIT 1', (tid,)).fetchone():
+            raise SyncError('Chat without an imported baseline already has activity; left unchanged.')
+    types = dict(db.execute('SELECT event_type,COUNT(*) FROM orchestration_events WHERE stream_id=? GROUP BY event_type', (tid,)))
+    if (types.get('thread.created') != 1 or types.get('provider-thread.updated') != 1
+            or set(types) - {'thread.created', 'provider-thread.updated', 'thread.visit-recorded', 'thread.visited'}):
+        raise SyncError('Empty chat has prior native events; left unchanged.')
+    providers = db.execute('SELECT provider_thread_id,payload_json FROM orchestration_v2_projection_provider_threads WHERE thread_id=?', (tid,)).fetchall()
+    if len(providers) != 1:
+        raise SyncError('Empty chat has ambiguous provider ownership; left unchanged.')
+    provider = json.loads(providers[0]['payload_json'])
+    reference = provider.get('nativeThreadRef') or {}
+    if (providers[0]['provider_thread_id'] != thread.get('activeProviderThreadId')
+            or provider.get('appThreadId') != tid or provider.get('driver') != 'codex'
+            or provider.get('providerInstanceId') != 'codex' or reference.get('driver') != 'codex'
+            or reference.get('nativeId') != native or reference.get('strength') != 'strong'
+            or provider.get('status') not in ('not_loaded', 'idle')
+            or any(provider.get(k) is not None for k in ('ownerNodeId', 'firstRunOrdinal', 'lastRunOrdinal'))
+            or provider.get('pendingBackgroundTasks') or provider.get('handoffIds')):
+        raise SyncError('Empty chat provider is active or does not match its Codex source; left unchanged.')
+
+
+def history_events(thread_id, messages, omitted):
+    created = messages[0]['createdAt']
+    events = []
+    if omitted:
+        notice = dict(id=PREFIX+'history:'+thread_id, threadId=thread_id, runId=None, nodeId=None,
+                      providerThreadId=None, providerTurnId=None, nativeItemRef=None, parentItemId=None,
+                      ordinal=0, status='completed', title=None, startedAt=created, completedAt=created,
+                      updatedAt=created, type='system_notice',
+                      message=str(omitted)+' earlier messages were not imported. This chat keeps the first '
+                      'message and recent history. The original Codex transcript is unchanged.')
+        events.append({'id':PREFIX+'notice:'+thread_id, 'threadId':thread_id, 'type':'turn-item.updated',
+                       'occurredAt':created, 'payload':notice})
+    for ordinal, message in enumerate(messages, 1):
+        events.extend(event_pair(thread_id, message, ordinal))
+    return events
+
+
 def initial_thread_events(source, project, messages, omitted):
     native = source['id']
     thread_id = 'import:codex:' + native
@@ -567,17 +616,7 @@ def initial_thread_events(source, project, messages, omitted):
                     handoffIds=[], forkedFrom=None, pendingBackgroundTasks=[], createdAt=created, updatedAt=updated)
     events = [{'id':PREFIX+'created:'+thread_id, 'threadId':thread_id, 'type':'thread.created',
                'occurredAt':created, 'payload':thread}]
-    if omitted:
-        notice = dict(id=PREFIX+'history:'+thread_id, threadId=thread_id, runId=None, nodeId=None,
-                      providerThreadId=None, providerTurnId=None, nativeItemRef=None, parentItemId=None,
-                      ordinal=0, status='completed', title=None, startedAt=created, completedAt=created,
-                      updatedAt=created, type='system_notice',
-                      message=str(omitted)+' earlier messages were not imported. This chat keeps the first '
-                      'message and recent history. The original Codex transcript is unchanged.')
-        events.append({'id':PREFIX+'notice:'+thread_id, 'threadId':thread_id, 'type':'turn-item.updated',
-                       'occurredAt':created, 'payload':notice})
-    for ordinal, message in enumerate(messages, 1):
-        events.extend(event_pair(thread_id, message, ordinal))
+    events.extend(history_events(thread_id, messages, omitted))
     events.append({'id':PREFIX+'provider:'+thread_id, 'threadId':thread_id, 'type':'provider-thread.updated',
                    'occurredAt':updated, 'payload':provider})
     return events, title
@@ -604,7 +643,8 @@ def build_plan(db_path: Path, codex_home: Path, cache_dir=None, writable_cache=F
                     'WHERE deleted_at IS NULL AND archived_at IS NULL')]
         existing_ids = {row[0] for row in db.execute('SELECT thread_id FROM orchestration_v2_projection_threads')}
         threads = db.execute("SELECT thread_id,title,payload_json FROM orchestration_v2_projection_threads "
-                             "WHERE deleted_at IS NULL AND thread_id LIKE 'import:%' ORDER BY thread_id").fetchall()
+                             "WHERE deleted_at IS NULL AND thread_id LIKE 'import:%' "
+                             "ORDER BY json_extract(payload_json,'$.historyOrigin') IS NOT NULL,thread_id").fetchall()
         for row in threads:
             thread_id = row["thread_id"]
             thread = json.loads(row["payload_json"])
@@ -613,7 +653,10 @@ def build_plan(db_path: Path, codex_home: Path, cache_dir=None, writable_cache=F
             try:
                 if thread.get("modelSelection", {}).get("instanceId") != "codex" and not thread_id.startswith("import:codex:"):
                     continue
-                if thread.get("historyOrigin") != "v1_import":
+                hydrate = thread.get('historyOrigin') is None
+                if hydrate:
+                    verify_empty_import(db, thread, native_id)
+                elif thread.get("historyOrigin") != "v1_import":
                     raise SyncError("Chat no longer has an imported-history baseline.")
                 if db.execute("SELECT 1 FROM orchestration_v2_projection_runs WHERE thread_id=? LIMIT 1", (thread_id,)).fetchone():
                     raise SyncError("Chat was continued inside T3; automatic reconciliation is paused.")
@@ -625,12 +668,31 @@ def build_plan(db_path: Path, codex_home: Path, cache_dir=None, writable_cache=F
                 if native_id not in paths:
                     raise SyncError("Codex source session is unavailable.")
                 project = matching_project(sources[native_id], projects, roots)
+                if hydrate and (project is None or project['project_id'] != thread.get('projectId')):
+                    raise SyncError('Empty chat no longer matches its active Codex project; left unchanged.')
                 moved = project is not None and thread.get('projectId') != project['project_id']
                 if moved and (thread.get('worktreePath') or thread.get('branch')):
                     raise SyncError('Imported chat has T3 branch/worktree settings; project move is paused.')
                 records, guards = transcript_records(native_id, paths[native_id], paths,
                     cache_dir=cache_dir, writable=writable_cache, diagnostics=diagnostics)
                 source = parse_messages(records)
+                if hydrate:
+                    visible = [message for message in source if not message.get('hidden', False)]
+                    if not visible:
+                        raise SyncError('Codex source has no completed visible messages yet.')
+                    history = visible if len(visible) <= INITIAL_HISTORY_MESSAGES else [visible[0]] + visible[-(INITIAL_HISTORY_MESSAGES-1):]
+                    if total + len(history) > MAX_BATCH_MESSAGES:
+                        raise SyncError('Batch limit reached; empty chat history will be imported next launch.')
+                    thread['historyOrigin'] = 'v1_import'
+                    thread['updatedAt'] = max(thread['updatedAt'], history[-1]['createdAt'])
+                    events.extend(history_events(thread_id, history, len(visible)-len(history)))
+                    events.append(metadata_event(thread))
+                    source_guards.update(guards)
+                    total += len(history)
+                    report.update(status='ready', action='hydrate', messages=len(history),
+                                  omittedMessages=len(visible)-len(history))
+                    reports.append(report)
+                    continue
                 existing = current_messages(db, thread_id, checkpoint)
                 if any(message.get("runId") is not None or message.get("nodeId") is not None
                        or message.get("streaming") for message in existing):

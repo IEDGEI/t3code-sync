@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.2 — Fill title-only Codex imports
+
+- Seed completed history into an existing empty Codex link only when source/project ownership matches and no native messages, runs, runtime, forks or activity events exist.
+- Preserve thread identity, title, approval mode and provider connection; mark the history as imported so T3 displays runless items. Prioritize empty links before existing-chat catch-up within the 500-message batch limit.
+- Add seven regressions covering safe fill, append/idempotence, activity and ownership refusal, rollback, and the 200-message cap. Extend official Windows T3 acceptance with the empty-import case.
+
 ## 1.3.1 — Windows T3 0.1.14 compatibility
 
 - Add a separately pinned migration-130 profile while retaining migration-81 support. Validate derived timeline count tables and count/search triggers before writing and again inside the transaction.

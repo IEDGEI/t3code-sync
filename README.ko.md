@@ -1,16 +1,18 @@
 # t3code-sync — T3 Codex 자동 갱신
 
-**1.3.1에서 Windows T3 Code 0.1.14 호환성을 추가했습니다.** 검증된 **0.1.9 / 마이그레이션 81**, **0.1.14 / 마이그레이션 130** DB 구조를 지원하며, 다른 구조에서는 쓰기를 차단합니다. T3 업데이트 후 갱신이 멈췄다면 새 Windows ZIP을 내려받아 `Install.cmd`를 다시 실행하세요. 설치·데이터 경로를 직접 지정했다면 기존 경로를 다시 지정하세요. 이후 Codex의 최종 답변이 끝나면 T3를 완전히 종료하고 **T3 Code (Auto Sync)**로 실행합니다.
+**1.3.2에서 Windows T3에 대화 제목만 있고 본문이 비어 있는 문제를 보완했습니다.** 검증된 **0.1.9 / 마이그레이션 81**, **0.1.14 / 마이그레이션 130** DB 구조를 지원하며, 다른 구조에서는 쓰기를 차단합니다. T3 업데이트 후 갱신이 멈췄다면 새 Windows ZIP을 내려받아 `Install.cmd`를 다시 실행하세요. 설치·데이터 경로를 직접 지정했다면 기존 경로를 다시 지정하세요. 이후 Codex의 최종 답변이 끝나면 T3를 완전히 종료하고 **T3 Code (Auto Sync)**로 실행합니다.
+
+T3에서 새로 진행한 활동이 없고 Codex 원본·프로젝트가 일치하는 빈 대화는 완료된 본문을 가져옵니다. 기존 제목·연결·승인 설정을 유지합니다. 처음 가져올 때는 첫 메시지와 최근 기록을 합쳐 최대 200개를 표시하고, 이전 메시지가 더 있으면 생략 안내를 넣습니다. Codex 원본은 변경하지 않습니다.
 
 공개된 Linux·macOS 패키지는 1.3.0이며 T3 0.1.9에서 검증되었습니다. 이번 최신 T3 실환경 검증은 Windows 대상입니다. [검증 범위](docs/VERIFICATION.md)를 확인하세요. T3 Tools 및 OpenAI와 무관한 독립 커뮤니티 도구입니다.
 
-[Windows 다운로드](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.1-preview) · [Linux / macOS 다운로드](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview) · [Linux 상세 안내](docs/LINUX.md) · [macOS 상세 안내](docs/MACOS.md) · [English](README.md) · [복구 및 제거](docs/RECOVERY.md)
+[Windows 다운로드](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.2-preview) · [Linux / macOS 다운로드](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview) · [Linux 상세 안내](docs/LINUX.md) · [macOS 상세 안내](docs/MACOS.md) · [English](README.md) · [복구 및 제거](docs/RECOVERY.md)
 
 ## Windows 설치
 
 1. Python 3.9 이상과 Node.js 22.13 이상을 설치하고, T3와 Codex를 한 번 실행합니다.
 2. T3에 대상 프로젝트를 추가합니다. 같은 프로젝트에 속한 누락 대화는 자동으로 가져옵니다.
-3. [설치 ZIP](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.1-preview)의 압축을 풀고 `Install.cmd`를 실행합니다. **바탕화면에 T3 Code (Auto Sync) 바로가기가 자동 생성됩니다. 직접 만들 필요가 없습니다.**
+3. [설치 ZIP](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.2-preview)의 압축을 풀고 `Install.cmd`를 실행합니다. **바탕화면에 T3 Code (Auto Sync) 바로가기가 자동 생성됩니다. 직접 만들 필요가 없습니다.**
 4. **Codex의 최종 답변이 완료된 뒤**, T3를 완전히 종료하고 바탕화면의 **T3 Code (Auto Sync)**로 다시 실행합니다.
 
 설치 프로그램은 T3·Python·Node.js 위치와 T3 데이터 호환성을 확인합니다. 런타임을 자동으로 다운로드하지 않습니다.

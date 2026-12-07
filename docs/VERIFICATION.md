@@ -1,5 +1,11 @@
 # Release verification
 
+## 1.3.2 Windows title-only import repair
+
+Validation date: 2026-12-07 (KST). Windows Python 3.9 / Node 24.15 passed **73 applicable tests** (98 discovered, 25 skips). Seven new regressions cover empty native Codex links, provider/project/fork/activity guards, preservation of approval settings, repeated sync and later append, rollback, and the 200-message initial-history cap.
+
+Official Windows T3 0.1.14 acceptance with `--empty-import` starts from a synthetic title-only native link with no history origin and a not-loaded provider. It fills two messages, restarts the official server, reads the answer through T3, appends a second completed turn and reads that answer after another restart. Duplicate prevention, source preservation, backup/database integrity and running-server deferral pass. Windows CI runs both normal and empty-import acceptance on Python 3.9 and 3.12. Native latest-version GUI validation is not claimed.
+
 ## 1.3.1 Windows compatibility update
 
 Validation date: 2026-12-07 (KST). Target: official T3 Code **0.1.14**, migration **130**. The older migration-81 profile remains supported separately.

@@ -53,3 +53,5 @@ jobs:
           Expand-Archive -LiteralPath $archive -DestinationPath $target
           python scripts/verify_macos_t3.py "$target/t3-0.1.14-win32-x64/t3.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/verify_macos_t3.py "$target/t3-0.1.14-win32-x64/t3.exe" --empty-import
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

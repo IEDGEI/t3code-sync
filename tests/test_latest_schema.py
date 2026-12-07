@@ -104,3 +104,96 @@ class LatestSchemaTests(unittest.TestCase):
         self.assertIn('trigger is missing', result.stdout)
         with a.readonly(self.database) as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM orchestration_events').fetchone()[0], 0)
+
+    def mutate(self, sql):
+        subprocess.run(['node', '-e', "const d=new(require('node:sqlite').DatabaseSync)(process.argv[1]);d.exec(process.argv[2]);d.close();",
+                        str(self.database), sql], check=True, capture_output=True)
+
+    def seed_empty_link(self):
+        plan = a.build_plan(self.database, self.codex)
+        plan['events'] = [e for e in plan['events'] if e['type'] in ('thread.created', 'provider-thread.updated')]
+        self.apply(plan)
+        self.mutate("""
+            DELETE FROM provider_session_runtime;
+            UPDATE orchestration_v2_projection_threads SET runtime_mode='approval-required',
+              payload_json=json_set(json_remove(payload_json,'$.historyOrigin'),'$.runtimeMode','approval-required');
+            UPDATE orchestration_v2_projection_provider_threads SET status='not_loaded',
+              payload_json=json_set(payload_json,'$.status','not_loaded');
+            UPDATE orchestration_events SET event_id='native:'||event_id,
+              payload_json=json_remove(payload_json,'$.historyOrigin');
+        """)
+
+    def test_empty_native_import_gets_history_and_keeps_its_identity_and_settings(self):
+        self.seed_empty_link()
+        original = self.transcript.read_bytes()
+        plan = a.build_plan(self.database, self.codex)
+        self.assertEqual(plan['threads'][0]['action'], 'hydrate')
+        self.assertEqual(plan['messages'], 2)
+        self.apply(plan)
+        with a.readonly(self.database) as db:
+            thread = json.loads(db.execute('SELECT payload_json FROM orchestration_v2_projection_threads').fetchone()[0])
+            self.assertEqual(thread['historyOrigin'], 'v1_import')
+            self.assertEqual(thread['runtimeMode'], 'approval-required')
+            self.assertEqual(db.execute("SELECT count(*) FROM orchestration_events WHERE event_type='thread.created'").fetchone()[0], 1)
+            self.assertEqual(db.execute('SELECT status FROM orchestration_v2_projection_provider_threads').fetchone()[0], 'not_loaded')
+            self.assertEqual(db.execute('SELECT item_count FROM orchestration_v2_projection_thread_item_counts').fetchone()[0], 2)
+            self.assertEqual(db.execute('SELECT count(*) FROM provider_session_runtime').fetchone()[0], 0)
+        self.assertEqual(self.transcript.read_bytes(), original)
+        self.assertEqual(a.build_plan(self.database, self.codex)['events'], [])
+        self.append_turn('second')
+        self.assertEqual(a.build_plan(self.database, self.codex)['messages'], 2)
+        self.apply()
+        self.assertEqual(a.build_plan(self.database, self.codex)['events'], [])
+
+    def test_empty_import_provider_mismatch_active_or_fork_is_not_seeded(self):
+        self.seed_empty_link()
+        for update, reset in [
+            ("json_set(payload_json,'$.nativeThreadRef.nativeId','wrong')", "json_set(payload_json,'$.nativeThreadRef.nativeId','latest')"),
+            ("json_set(payload_json,'$.status','running')", "json_set(payload_json,'$.status','not_loaded')"),
+        ]:
+            self.mutate('UPDATE orchestration_v2_projection_provider_threads SET payload_json=' + update)
+            self.assertEqual(a.build_plan(self.database, self.codex)['events'], [])
+            self.mutate('UPDATE orchestration_v2_projection_provider_threads SET payload_json=' + reset)
+        self.mutate("UPDATE orchestration_v2_projection_threads SET payload_json=json_set(payload_json,'$.lineage.parentThreadId','parent')")
+        self.assertEqual(a.build_plan(self.database, self.codex)['events'], [])
+
+    def test_empty_import_with_previous_native_events_is_not_seeded(self):
+        self.seed_empty_link()
+        self.mutate("""INSERT INTO orchestration_events(event_id,aggregate_kind,stream_id,stream_version,event_type,occurred_at,actor_kind,payload_json,metadata_json,application_event_version)
+          SELECT 'native-run','thread',stream_id,10,'run.updated',occurred_at,'server','{}','{}',2 FROM orchestration_events LIMIT 1""")
+        self.assertEqual(a.build_plan(self.database, self.codex)['events'], [])
+
+    def test_empty_import_project_mismatch_is_not_seeded(self):
+        self.seed_empty_link()
+        with sqlite3.connect(str(self.codex / 'state_5.sqlite'), factory=a.ClosingConnection) as db:
+            db.execute('UPDATE threads SET cwd=?', (str(self.root / 'other-project'),))
+        self.assertEqual(a.build_plan(self.database, self.codex)['events'], [])
+
+    def test_nonempty_native_history_is_not_reclassified(self):
+        self.apply()
+        self.mutate("UPDATE orchestration_v2_projection_threads SET payload_json=json_remove(payload_json,'$.historyOrigin')")
+        plan = a.build_plan(self.database, self.codex)
+        self.assertEqual(plan['events'], [])
+        self.assertIn('already has activity', plan['threads'][0]['reason'])
+
+    def test_empty_import_rollback_keeps_title_only_link(self):
+        self.seed_empty_link()
+        states = iter([False, True])
+        with self.assertRaises(a.SyncError):
+            self.apply(guard=lambda: next(states))
+        with a.readonly(self.database) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM orchestration_v2_projection_messages').fetchone()[0], 0)
+            self.assertIsNone(json.loads(db.execute('SELECT payload_json FROM orchestration_v2_projection_threads').fetchone()[0]).get('historyOrigin'))
+
+    def test_large_empty_import_has_omission_notice_and_200_messages(self):
+        self.seed_empty_link()
+        with self.transcript.open('a', encoding='utf-8') as stream:
+            for i in range(220):
+                stream.write(json.dumps(record('assistant', 'extra ' + str(i), '2026-12-01T00:00:00.000Z')) + '\n')
+            stream.write(json.dumps(terminal()) + '\n')
+        plan = a.build_plan(self.database, self.codex)
+        self.assertEqual(plan['messages'], 200)
+        self.assertEqual(plan['threads'][0]['omittedMessages'], 22)
+        self.assertEqual(sum(e['payload'].get('type') == 'system_notice' for e in plan['events']), 1)
+        self.apply(plan)
+        self.assertEqual(a.build_plan(self.database, self.codex)['events'], [])

@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import autosync as a
 
 
-def verify(binary, entry=None, gui=False):
+def verify(binary, entry=None, gui=False, empty_import=False):
     if gui and sys.platform != 'darwin':
         raise RuntimeError('The GUI launcher check requires native macOS.')
     os.umask(0o077)
@@ -102,6 +102,20 @@ def verify(binary, entry=None, gui=False):
                 config = dict(t3_home=str(home), codex_home=str(codex), t3_exe=str(binary),
                               state_dir=str(home / 'codex-autosync'), node_exe=__import__('shutil').which('node'))
                 plan = a.build_plan(database, codex)
+                if empty_import:
+                    # Reproduce a native Codex link: thread/provider only,
+                    # not_loaded, no historyOrigin, runtime or messages.
+                    seed = dict(plan, events=[e for e in plan['events'] if e['type'] in ('thread.created', 'provider-thread.updated')])
+                    a.apply_plan(database, seed, home / 'seed-backups', lambda: a.t3_running(home, binary))
+                    sql = """DELETE FROM provider_session_runtime;
+                        UPDATE orchestration_v2_projection_threads SET payload_json=json_remove(payload_json,'$.historyOrigin');
+                        UPDATE orchestration_v2_projection_provider_threads SET status='not_loaded',payload_json=json_set(payload_json,'$.status','not_loaded');
+                        UPDATE orchestration_events SET event_id='native:'||event_id,payload_json=json_remove(payload_json,'$.historyOrigin');"""
+                    subprocess.run([config['node_exe'], '-e', "const d=new(require('node:sqlite').DatabaseSync)(process.argv[1]);d.exec(process.argv[2]);d.close();",
+                        str(database), sql], check=True, capture_output=True,
+                        creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+                    plan = a.build_plan(database, codex)
+                    assert plan['threads'][0]['action'] == 'hydrate', plan['threads']
                 assert plan['messages'] == 2, plan
                 report = a.run(config, apply=True)
                 assert report['status'] == 'synced' and report['messages'] == 2, report
@@ -144,6 +158,7 @@ def verify(binary, entry=None, gui=False):
                     migration=compatibility['migration'], schema=compatibility['schema'], import_messages=2, duplicate_prevention=True,
                     official_cli_readback=True, source_unchanged=True, integrity='ok', running_server_deferred=True,
                     append_messages=2,
+                    empty_native_import=empty_import,
                     **gui_result)))
             finally:
                 stop()
@@ -154,5 +169,6 @@ if __name__ == '__main__':
     parser.add_argument('binary', type=Path)
     parser.add_argument('--entry', type=Path, help='Bundled desktop CLI entry; enables ELECTRON_RUN_AS_NODE')
     parser.add_argument('--gui', action='store_true', help='Also exercise the real app window on a disposable CI runner')
+    parser.add_argument('--empty-import', action='store_true', help='Start with a title-only native Codex import')
     args = parser.parse_args()
-    verify(args.binary.resolve(), args.entry, args.gui)
+    verify(args.binary.resolve(), args.entry, args.gui, args.empty_import)
