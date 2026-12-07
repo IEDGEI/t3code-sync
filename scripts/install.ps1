@@ -112,6 +112,14 @@ $ShortcutDir = [IO.Path]::GetFullPath($ShortcutDir)
 $desktopShortcut = Join-Path $ShortcutDir 'T3 Code (Auto Sync).lnk'
 $stateDir = Join-Path $T3Home 'codex-autosync'
 $config = [ordered]@{ t3_home=$T3Home; t3_exe=$T3Exe; codex_home=$CodexHome; state_dir=$stateDir; node_exe=$NodeExe }
+$existingConfig = Join-Path $InstallDir 'config.json'
+if (Test-Path -LiteralPath $existingConfig -PathType Leaf) {
+    $previousConfig = Get-Content -LiteralPath $existingConfig -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($previousConfig.PSObject.Properties.Name -contains 'auto_archive') {
+        if ($previousConfig.auto_archive -isnot [bool]) { throw 'auto_archive must be true or false.' }
+        $config.auto_archive = $previousConfig.auto_archive
+    }
+}
 $shortcutPaths = New-Object 'System.Collections.Generic.List[string]'
 $shortcutPaths.Add($desktopShortcut)
 if (-not $SkipExistingShortcuts) {

@@ -119,8 +119,11 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(Path(shortcut['target']),Path(sys.executable).with_name('pythonw.exe'))
         self.assertEqual(shortcut['arguments'],'"'+str(self.install / 'autosync.py')+'" --launch')
         self.assertEqual(before, self.db.read_bytes())
+        config['auto_archive'] = False
+        (self.install / 'config.json').write_text(json.dumps(config), encoding='utf-8')
         result = self.call()
         self.assertEqual(result.returncode,0,result.stderr.decode(errors='replace'))
+        self.assertIs(json.loads((self.install / 'config.json').read_text(encoding='utf-8'))['auto_archive'], False)
         self.assertEqual(len(list((self.home/'codex-autosync'/'shortcut-backups').glob('*.lnk'))),1)
         self.assertEqual(before, self.db.read_bytes())
 

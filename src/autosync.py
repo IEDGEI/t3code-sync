@@ -21,7 +21,7 @@ import sys
 from typing import Any, Dict, List, Optional
 from transcripts import TranscriptError as SyncError, scan as scan_transcript, verify_guard
 
-VERSION = "1.3.3"
+VERSION = "1.4.0"
 SUPPORTED_MIGRATION = 81
 SCHEMA_TABLES = (
     "orchestration_events", "orchestration_v2_projection_threads",
@@ -497,20 +497,33 @@ def normalize_project_path(value):
     return ntpath.normpath(value).casefold().rstrip('\\')
 
 
+class ProjectRoots(dict):
+    registry = None
+    identity = None
+
+
 def read_sources(codex_home):
     wanted = ('id', 'rollout_path', 'cwd', 'name', 'title', 'archived', 'source',
               'thread_source', 'project_id', 'model')
-    with readonly(Path(codex_home) / 'state_5.sqlite') as codex:
+    index_path = Path(codex_home) / 'state_5.sqlite'
+    identity = index_path.stat()
+    with readonly(index_path) as codex:
+        codex.execute('BEGIN')
         columns = {row['name'] for row in codex.execute('PRAGMA table_info(threads)')}
         names = [name for name in wanted if name in columns]
         sources = {row['id']:dict(row) for row in codex.execute(
             'SELECT ' + ','.join(names) + ' FROM threads ORDER BY id')}
-        roots = {}
+        roots = ProjectRoots()
+        roots.identity = [normalize_project_path(str(index_path.resolve())), identity.st_dev, identity.st_ino]
+        if codex.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='projects'").fetchone():
+            roots.registry = sorted(row[0] for row in codex.execute('SELECT id FROM projects'))
         if codex.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='project_roots'").fetchone():
             for row in codex.execute('SELECT project_id,path FROM project_roots ORDER BY project_id,position'):
+                if roots.registry is not None and row['project_id'] not in roots.registry:
+                    raise SyncError('Codex project catalog is inconsistent; no changes were made.')
                 roots.setdefault(row['project_id'], []).append(row['path'])
     user_sources = {key:value for key,value in sources.items() if user_source(value)}
-    signature = hashlib.sha256(json_text([user_sources, roots]).encode()).hexdigest()
+    signature = hashlib.sha256(json_text([user_sources, roots, roots.registry, roots.identity]).encode()).hexdigest()
     return sources, roots, signature
 
 
@@ -639,7 +652,126 @@ def allocate_messages(sizes, budget):
     return allocated
 
 
-def build_plan(db_path: Path, codex_home: Path, cache_dir=None, writable_cache=False):
+def load_archive_state(path):
+    try:
+        state = json.loads(Path(path).read_text(encoding='utf-8'))
+        if (state.get('version') != 1 or not isinstance(state.get('knownSources'), list)
+                or not isinstance(state.get('projectBindings'), dict)):
+            raise ValueError('Invalid archive state')
+        identity = state.get('identity')
+        if (not isinstance(identity, list) or len(identity) != 3
+                or not isinstance(identity[0], str) or not all(type(v) is int for v in identity[1:])
+                or not all(isinstance(v, str) for v in state['knownSources'])):
+            raise ValueError('Invalid archive identity')
+        for binding in state['projectBindings'].values():
+            if (not isinstance(binding, dict) or not isinstance(binding.get('root'), str)
+                    or not isinstance(binding.get('codexProjects'), list)
+                    or not all(isinstance(v, str) for v in binding['codexProjects'])):
+                raise ValueError('Invalid archive project binding')
+        return state
+    except FileNotFoundError:
+        return None
+    except (ValueError, TypeError, AttributeError):
+        # A damaged baseline is never evidence of deletion.
+        return {'invalid': True}
+
+
+def save_archive_state(path, state):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding='utf-8')
+    os.replace(str(temporary), str(path))
+
+
+def archive_candidates(db, sources, roots, projects, previous, enabled):
+    """Infer removal only from a readable source index and known ownership."""
+    rows = db.execute("SELECT thread_id,project_id,payload_json,archived_at,deleted_at FROM orchestration_v2_projection_threads").fetchall()
+    identity = getattr(roots, 'identity', None)
+    registry = getattr(roots, 'registry', None)
+    same_index = bool(previous and previous.get('identity') == identity and not previous.get('invalid'))
+    known = set(previous['knownSources']) if same_index else set()
+    bindings = dict(previous['projectBindings']) if same_index else {}
+    # The first upgrade may encounter already-deleted imports. Require a live
+    # matching imported chat to establish that this is the same Codex index.
+    bootstrap = previous is None and any(
+        row['thread_id'].startswith('import:codex:')
+        and row['thread_id'].rsplit(':', 1)[-1] in sources for row in rows)
+    trusted = enabled and (same_index or bootstrap)
+    current_users = {key: value for key, value in sources.items() if user_source(value)}
+    active_users = {key: value for key, value in current_users.items() if not value.get('archived')}
+    removed_projects = set()
+    for project in projects:
+        pid, root = project['project_id'], normalize_project_path(project['workspace_root'])
+        current = sorted(key for key, paths in roots.items()
+                         if any(normalize_project_path(path) == root for path in paths))
+        former = bindings.get(pid, {})
+        formerly_bound = former.get('root') == root and bool(former.get('codexProjects'))
+        active_at_root = any(normalize_project_path(s.get('cwd')) == root for s in active_users.values())
+        missing_binding = formerly_bound and not any(key in (registry or []) for key in former['codexProjects'])
+        stale_imports = any(row['project_id'] == pid and row['thread_id'].startswith('import:codex:') for row in rows)
+        if (trusted and registry is not None and not current
+                and (missing_binding or (bootstrap and stale_imports and not active_at_root))):
+            removed_projects.add(pid)
+        if current:
+            bindings[pid] = dict(root=root, codexProjects=current)
+    eligible, reasons = {}, {}
+    if trusted:
+        for row in rows:
+            tid = row['thread_id']
+            if not tid.startswith('import:codex:') or row['archived_at'] or row['deleted_at']:
+                continue
+            native = tid.rsplit(':', 1)[-1]
+            source = sources.get(native)
+            reason = None
+            if source is None and (bootstrap or native in known):
+                reason = 'Codex chat was removed from the source index.'
+            elif source is not None and user_source(source) and source.get('archived'):
+                reason = 'Codex chat is archived.'
+            elif row['project_id'] in removed_projects:
+                # A chat moved to a surviving Codex project is not deleted.
+                if source is None or not source.get('project_id') or source.get('project_id') not in (registry or []):
+                    reason = 'The linked Codex project was removed.'
+            if reason is None:
+                continue
+            payload = json.loads(row['payload_json'])
+            lineage = payload.get('lineage') or {}
+            protected = (payload.get('historyOrigin') not in (None, 'v1_import')
+                or any(payload.get(k) for k in ('branch', 'worktreePath', 'forkedFrom', 'delegatedFrom', 'handoff'))
+                or any(lineage.get(k) for k in ('parentThreadId', 'relationshipToParent', 'sideChat', 'workflowStep'))
+                or db.execute('SELECT 1 FROM orchestration_v2_projection_runs WHERE thread_id=? LIMIT 1', (tid,)).fetchone()
+                or db.execute("SELECT 1 FROM orchestration_events WHERE stream_id=? AND (event_type LIKE 'run.%' OR event_type LIKE 'node.%') LIMIT 1", (tid,)).fetchone()
+                or db.execute("SELECT 1 FROM orchestration_v2_projection_messages WHERE thread_id=? AND (run_id IS NOT NULL OR node_id IS NOT NULL OR streaming<>0) LIMIT 1", (tid,)).fetchone()
+                or db.execute("SELECT 1 FROM provider_session_runtime WHERE thread_id=? AND status NOT IN ('stopped','idle') LIMIT 1", (tid,)).fetchone())
+            providers = db.execute('SELECT payload_json FROM orchestration_v2_projection_provider_threads WHERE thread_id=?', (tid,)).fetchall()
+            if len(providers) != 1:
+                protected = True
+            else:
+                provider = json.loads(providers[0][0])
+                reference = provider.get('nativeThreadRef') or {}
+                protected = protected or (provider.get('id') != payload.get('activeProviderThreadId')
+                    or provider.get('driver') != 'codex' or provider.get('providerInstanceId') != 'codex'
+                    or reference.get('driver') != 'codex' or reference.get('nativeId') != native
+                    or reference.get('strength') != 'strong'
+                    or provider.get('status') not in ('idle', 'not_loaded') or provider.get('ownerNodeId') is not None
+                    or provider.get('firstRunOrdinal') is not None or provider.get('lastRunOrdinal') is not None)
+            if payload.get('historyOrigin') is None:
+                try:
+                    verify_empty_import(db, payload, native)
+                except SyncError:
+                    protected = True
+            if protected:
+                reasons[tid] = 'Source was removed, but T3 activity or ownership requires preserving this chat.'
+            else:
+                eligible[tid] = reason
+    next_state = dict(version=1, identity=identity, knownSources=sorted(known | set(current_users)), projectBindings=bindings)
+    return eligible, removed_projects, reasons, next_state
+
+
+def build_plan(db_path: Path, codex_home: Path, cache_dir=None, writable_cache=False,
+               archive_state=None, auto_archive=True):
+    if type(auto_archive) is not bool:
+        raise SyncError('auto_archive must be true or false.')
     sources, roots, index_signature = read_sources(codex_home)
     paths = {key:Path(value['rollout_path']) for key,value in sources.items() if value.get('rollout_path')}
     with readonly(db_path) as db:
@@ -659,9 +791,12 @@ def build_plan(db_path: Path, codex_home: Path, cache_dir=None, writable_cache=F
         total = 0
         projects = [dict(row) for row in db.execute('SELECT * FROM projection_projects '
                     'WHERE deleted_at IS NULL AND archived_at IS NULL')]
+        to_archive, removed_projects, preserved, next_archive_state = archive_candidates(
+            db, sources, roots, projects, archive_state, auto_archive)
+        project_reports = []
         existing_ids = {row[0] for row in db.execute('SELECT thread_id FROM orchestration_v2_projection_threads')}
         threads = db.execute("SELECT thread_id,title,payload_json FROM orchestration_v2_projection_threads "
-                             "WHERE deleted_at IS NULL AND thread_id LIKE 'import:%' "
+                             "WHERE deleted_at IS NULL AND archived_at IS NULL AND thread_id LIKE 'import:%' "
                              "ORDER BY json_extract(payload_json,'$.historyOrigin') IS NOT NULL,thread_id").fetchall()
         for row in threads:
             thread_id = row["thread_id"]
@@ -669,6 +804,21 @@ def build_plan(db_path: Path, codex_home: Path, cache_dir=None, writable_cache=F
             native_id = thread_id.rsplit(":", 1)[-1]
             report = {"threadId": thread_id, "title": row["title"], "messages": 0}
             try:
+                if thread_id in to_archive:
+                    now = dt.datetime.now(dt.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
+                    thread.update(id=thread_id, archivedAt=now, updatedAt=now)
+                    event = metadata_event(thread)
+                    event['type'] = 'thread.archived'
+                    events.append(event)
+                    report.update(status='ready', action='archive', reason=to_archive[thread_id])
+                    reports.append(report)
+                    continue
+                if thread_id in preserved:
+                    raise SyncError(preserved[thread_id])
+                if thread.get('projectId') in removed_projects:
+                    destination = matching_project(sources.get(native_id, {}), projects, roots)
+                    if destination is None or destination['project_id'] == thread.get('projectId'):
+                        raise SyncError('Removed project has a preserved T3 chat; updates are paused.')
                 if thread.get("modelSelection", {}).get("instanceId") != "codex" and not thread_id.startswith("import:codex:"):
                     continue
                 hydrate = thread.get('historyOrigin') is None
@@ -782,9 +932,25 @@ def build_plan(db_path: Path, codex_home: Path, cache_dir=None, writable_cache=F
             except (SyncError,OSError) as exc:
                 report.update(status='skipped',reason=str(exc))
             reports.append(report)
+        for project in projects:
+            pid = project['project_id']
+            if pid not in removed_projects:
+                continue
+            children = db.execute('SELECT thread_id FROM orchestration_v2_projection_threads WHERE project_id=? AND archived_at IS NULL AND deleted_at IS NULL', (pid,)).fetchall()
+            moved_out = {update['thread_id'] for update in updates if update['moved']
+                         and update['project']['project_id'] != pid}
+            if any(row[0] not in to_archive and row[0] not in moved_out for row in children):
+                project_reports.append(dict(projectId=pid, action='preserve', reason='Project contains a preserved T3 chat.'))
+                continue
+            now = dt.datetime.now(dt.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
+            payload = dict(projectId=pid, archivedAt=now, updatedAt=now)
+            events.append(dict(id=PREFIX+'archive-project:'+pid+':'+now, aggregateKind='project', projectId=pid,
+                               type='project.meta-updated', occurredAt=now, payload=payload))
+            project_reports.append(dict(projectId=pid, action='archive', reason='Linked Codex project was removed.'))
         return {"snapshot": token, "events": events, "sources": source_guards,
                 "messages": total, "threads": reports, 'sourceReads':diagnostics,
-                'codexHome':str(codex_home), 'codexIndex':index_signature}
+                'codexHome':str(codex_home), 'codexIndex':index_signature,
+                'projects':project_reports, 'archiveState':next_archive_state}
 
 
 def apply_plan(db_path: Path, plan, backup_dir: Path, guard, node_exe=None):
@@ -879,12 +1045,15 @@ def run(config, apply=False, launch=False):
                 report["status"] = "deferred_t3_running"
             else:
                 plan = build_plan(home / "userdata" / "statev2.sqlite", Path(config["codex_home"]),
-                                  state_dir / 'source-cache', writable_cache=apply)
-                report.update(messages=plan["messages"], threads=plan["threads"],sourceReads=plan['sourceReads'])
+                                  state_dir / 'source-cache', writable_cache=apply,
+                                  archive_state=load_archive_state(state_dir/'archive-state.json'),
+                                  auto_archive=config.get('auto_archive', True))
+                report.update(messages=plan["messages"], threads=plan["threads"],sourceReads=plan['sourceReads'], projects=plan['projects'])
                 if apply:
                     backup = apply_plan(home / "userdata" / "statev2.sqlite", plan,
                                         state_dir / "backups", lambda: t3_running(home, exe), config.get("node_exe"))
                     report.update(status="synced" if backup else "up_to_date", backup=backup)
+                    save_archive_state(state_dir/'archive-state.json', plan['archiveState'])
             write_report(state_dir, report)
         except Exception as exc:
             report.update(status="error", error=str(exc))
@@ -910,8 +1079,10 @@ def main():
         config = json.loads(args.config.read_text(encoding="utf-8-sig"))
         if args.preview:
             plan = build_plan(Path(config["t3_home"]) / "userdata" / "statev2.sqlite", Path(config["codex_home"]),
-                              Path(config['state_dir']) / 'source-cache' if config.get('state_dir') else None)
-            report = {key: plan[key] for key in ("messages", "threads", 'sourceReads')}
+                              Path(config['state_dir']) / 'source-cache' if config.get('state_dir') else None,
+                              archive_state=load_archive_state(Path(config['state_dir'])/'archive-state.json') if config.get('state_dir') else None,
+                              auto_archive=config.get('auto_archive', True))
+            report = {key: plan[key] for key in ("messages", "threads", 'sourceReads', 'projects')}
             report["status"] = "preview"
         else:
             report = run(config, apply=args.apply or args.launch, launch=args.launch)

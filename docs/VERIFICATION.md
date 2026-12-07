@@ -1,5 +1,15 @@
 # Release verification
 
+## 1.4.0 Windows automatic archive
+
+Validation date: 2026-12-07 (KST). Local Windows Python 3.9 / Node 24.15 passed **96 applicable tests** (121 discovered, 25 platform skips). Twenty new migration-130 archive scenarios and one migration-81 regression cover removed chats/projects, Codex archival, project deletion with projectless source chats, moves to surviving projects, preserved native T3 activity, missing transcripts, changed source databases, invalid baselines, opt-out, source-change rollback, stopped-app guards, repeated sync and message/search preservation. Installer upgrade tests also verify that `auto_archive: false` remains disabled.
+
+The official Windows T3 0.1.14 binary passed `verify_macos_t3.py --empty-import --archive` using disposable data: hydrate two messages, restart/read, append two messages, delete synthetic Codex records, archive, restart, verify exclusion from the normal CLI chat list and persisted project archive state. All four messages remain, transcript SHA-256 is unchanged, and both the database and pre-archive backup pass integrity checks. Repeated apply is idempotent. No provider/model turn is started.
+
+Native acceptance caught a distinction that fixture tests alone missed: project events are applied by ProjectStore in their commit transaction and do not advance the separate thread checkpoint. The writer retains the thread-only pending-event guard. Archive events and projections are written in the same transaction and backed up before commit.
+
+Windows CI repeats native archive acceptance on Python 3.9 and 3.12. Linux and Intel/Apple Silicon macOS CI exercise shared regressions, while their published packages remain 1.3.0. This release does not claim latest-version Mac/Linux GUI acceptance or a local Windows GUI archive check.
+
 ## 1.3.3 Windows batch allocation fix
 
 Validation date: 2026-12-07 (KST). Local Windows Python 3.9 / Node 24.15 passed **75 applicable tests** (100 discovered, 25 skips). Regression scenarios include 600 pending messages in an earlier chat and 18 in a later chat: the 500-message batch selects 482 + 18, then imports the remaining 118 on the next run without duplication. Two large backlogs receive 250 messages each. These tests use a rollback-journal fixture and cover the parent backup handshake; the writer connection disables cache spilling so the prepared transaction does not block that backup. See the [SQLite cache-spill documentation](https://www.sqlite.org/pragma.html#pragma_cache_spill).

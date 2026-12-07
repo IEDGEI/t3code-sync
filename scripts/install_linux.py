@@ -120,6 +120,12 @@ def main(argv=None):
                           node_exe=str(node), state_dir=str(home / 'codex-autosync'),
                           linux_shortcuts=[str(path) for path in shortcuts])
             entry = desktop_entry(python, install)
+            if (install / 'config.json').is_file():
+                previous = json.loads((install / 'config.json').read_text(encoding='utf-8'))
+                if 'auto_archive' in previous:
+                    if type(previous['auto_archive']) is not bool:
+                        raise ValueError('auto_archive must be true or false.')
+                    config['auto_archive'] = previous['auto_archive']
             marker = 'X-T3Code-AutoSync-InstallDir=' + desktop_value(install)
             for path in shortcuts:
                 if path.exists() and (path.is_symlink() or marker not in path.read_text(encoding='utf-8').splitlines()):

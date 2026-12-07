@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0 — Archive removed Codex imports
+
+- Mirror verified Codex chat removal/archival and removed projects using T3 archive events and projections. Keep messages and pre-sync backups; never delete source history.
+- Persist a local source-index identity and project-membership baseline. Bootstrap older imports only with a matching live source anchor; refuse deletion inference for unreadable sources, changed indexes or invalid baselines.
+- Preserve chats continued in T3, native chats, ambiguous provider ownership and their projects. Move chats reassigned to a surviving Codex project instead of archiving them. Do not resurrect archived imports.
+- Add `auto_archive: false` as an optional setting and preserve it during reinstall. Report chat/project archive and preservation decisions.
+- Test archive semantics on migrations 81/130 and with the official Windows T3 0.1.14 server after restart. Project events are applied in their commit transaction independently of the thread projection checkpoint.
+- Include the 1.3.3 fair-batch and backup-lock fixes in this Windows release; document why deletion and newer replies previously appeared unchanged.
+
 ## 1.3.3 — Share existing-chat updates across the batch
 
 - Allocate the 500-message batch across existing chats with pending additions, then reuse unused shares. A large early backlog no longer consumes the entire batch ahead of a later chat. Report remainingMessages per existing chat.

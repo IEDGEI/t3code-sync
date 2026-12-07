@@ -236,7 +236,11 @@ class MacInstallerTests(unittest.TestCase):
         self.assertEqual((self.desktop / installer.APP_NAME).resolve(), app)
         self.assertEqual((self.install / 'config.json').stat().st_mode & 0o777, 0o600)
         subprocess.run(['/usr/bin/codesign', '--verify', '--deep', '--strict', str(app)], check=True)
+        config = json.loads((self.install / 'config.json').read_text())
+        config['auto_archive'] = False
+        (self.install / 'config.json').write_text(json.dumps(config))
         self.ok(self.call())
+        self.assertIs(json.loads((self.install / 'config.json').read_text())['auto_archive'], False)
         keep = self.home / 'codex-autosync/backups/keep.sqlite'
         keep.parent.mkdir(parents=True)
         keep.write_bytes(b'private backup')

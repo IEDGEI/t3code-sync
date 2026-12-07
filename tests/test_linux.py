@@ -203,7 +203,10 @@ class LinuxInstallerTests(unittest.TestCase):
         self.assertEqual(config['t3_args'], ['--example', 'value with spaces'])
         self.assertEqual(Path(config['t3_exe']), self.exe)
         self.assertEqual((self.install / 'config.json').stat().st_mode & 0o777, 0o600)
+        config['auto_archive'] = False
+        (self.install / 'config.json').write_text(json.dumps(config))
         self.assert_ok(self.call())
+        self.assertIs(json.loads((self.install / 'config.json').read_text())['auto_archive'], False)
         keep = self.home / 'codex-autosync/backups/keep.sqlite'
         keep.parent.mkdir(parents=True)
         keep.write_bytes(b'private backup')

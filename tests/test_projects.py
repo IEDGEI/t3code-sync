@@ -180,6 +180,17 @@ class ProjectImportTests(unittest.TestCase):
             counts = db.execute("SELECT thread_id,COUNT(*) FROM orchestration_v2_projection_messages GROUP BY thread_id ORDER BY thread_id").fetchall()
             self.assertEqual([r[1] for r in counts], [252, 252])
 
+    def test_legacy_schema_can_archive_removed_import(self):
+        initial = a.build_plan(self.db_path, self.codex)
+        self.apply(initial)
+        with sqlite3.connect(str(self.codex/'state_5.sqlite'), factory=a.ClosingConnection) as db:
+            db.execute('DELETE FROM threads')
+        plan = a.build_plan(self.db_path, self.codex, archive_state=initial['archiveState'])
+        self.assertEqual([e['type'] for e in plan['events']], ['thread.archived'])
+        self.apply(plan)
+        with a.readonly(self.db_path) as db:
+            self.assertIsNotNone(db.execute("SELECT archived_at FROM orchestration_v2_projection_threads WHERE thread_id='import:codex:new'").fetchone()[0])
+
 
 if __name__=='__main__':
     unittest.main()

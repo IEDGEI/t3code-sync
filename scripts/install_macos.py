@@ -184,7 +184,7 @@ def main(argv=None):
         import autosync
         home, codex = args.t3_home.expanduser().resolve(), args.codex_home.expanduser().resolve()
         install = (args.install_dir or home / 'tools/codex-autosync').expanduser().resolve()
-        inspect_install(install)
+        previous = inspect_install(install)
         if args.uninstall:
             with contextlib.nullcontext() if args.preview else install_locks(autosync, install, home):
                 result = uninstall(install, args.preview)
@@ -220,6 +220,10 @@ def main(argv=None):
             config = dict(t3_home=str(home), codex_home=str(codex), t3_exe=str(exe),
                           node_exe=str(node), state_dir=str(home / 'codex-autosync'),
                           macos_launcher=str(app), macos_desktop=str(desktop) if desktop else None)
+            if previous and 'auto_archive' in previous:
+                if type(previous['auto_archive']) is not bool:
+                    raise ValueError('auto_archive must be true or false.')
+                config['auto_archive'] = previous['auto_archive']
             if not args.preview:
                 with install_locks(autosync, install, home):
                     app.parent.mkdir(parents=True, exist_ok=True)

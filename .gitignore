@@ -4,6 +4,7 @@ __pycache__/
 state/
 source-cache/
 config.json
+archive-state.json
 verification-output.txt
 dist/
 *.sqlite

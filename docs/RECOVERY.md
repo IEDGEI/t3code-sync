@@ -1,5 +1,13 @@
 # Recovery and removing auto-sync
 
+## Automatic archiving
+
+Version 1.4.0 archives eligible imported chats/projects removed in Codex. This hides them from normal lists without deleting their messages. To retain a T3 copy after removing its Codex original, add `"auto_archive": false` to the installed `config.json` before restoring the item. Keep valid JSON and use the boolean `false`, not a quoted string. Reinstallation preserves this setting. Starting T3 from its original executable also bypasses sync.
+
+Use T3's archived-items view to restore a chat or project if that T3 version provides the control. Otherwise use the pre-sync database backup procedure below; it restores the entire database, not one item. Restoring a Codex original alone does not automatically unarchive its T3 copy.
+
+`codex-autosync/archive-state.json` stores the local source identity and project bindings used to recognize removals. Keep it private with the reports and backups. A missing transcript is not removal evidence. A changed source index or invalid baseline prevents deletion inference for that run and establishes a fresh baseline after a successful sync.
+
 ## Restore a pre-sync database
 
 1. Fully exit the T3 desktop app and stop any T3 background server or service using the same data directory. Do not replace a live SQLite database.

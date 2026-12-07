@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import autosync as a
 
 
-def verify(binary, entry=None, gui=False, empty_import=False):
+def verify(binary, entry=None, gui=False, empty_import=False, archive=False):
     if gui and sys.platform != 'darwin':
         raise RuntimeError('The GUI launcher check requires native macOS.')
     os.umask(0o077)
@@ -99,6 +99,13 @@ def verify(binary, entry=None, gui=False, empty_import=False):
                     db.execute('CREATE TABLE threads(id TEXT,rollout_path TEXT,cwd TEXT,name TEXT,archived INTEGER)')
                     db.execute('INSERT INTO threads VALUES (?,?,?,?,0)',
                         ('mac-native-acceptance',str(transcript),str(project),'Native Mac acceptance'))
+                    if archive:
+                        db.execute('ALTER TABLE threads ADD COLUMN project_id TEXT')
+                        db.execute('CREATE TABLE projects(id TEXT PRIMARY KEY)')
+                        db.execute('CREATE TABLE project_roots(project_id TEXT, path TEXT, position INTEGER)')
+                        db.execute("INSERT INTO projects VALUES ('acceptance-project')")
+                        db.execute("INSERT INTO project_roots VALUES ('acceptance-project',?,0)", (str(project),))
+                        db.execute("UPDATE threads SET project_id='acceptance-project'")
                 config = dict(t3_home=str(home), codex_home=str(codex), t3_exe=str(binary),
                               state_dir=str(home / 'codex-autosync'), node_exe=__import__('shutil').which('node'))
                 plan = a.build_plan(database, codex)
@@ -150,6 +157,28 @@ def verify(binary, entry=None, gui=False, empty_import=False):
                     start()
                     assert 'Followup answer' in cli('thread', 'show', 'import:codex:mac-native-acceptance', '--json')
                 gui_result = {}
+                if archive:
+                    stop()
+                    with sqlite3.connect(str(codex / 'state_5.sqlite'), factory=a.ClosingConnection) as db:
+                        db.execute('DELETE FROM threads')
+                        db.execute('DELETE FROM project_roots')
+                        db.execute('DELETE FROM projects')
+                    archived = a.run(config, apply=True)
+                    assert archived['status'] == 'synced' and archived['messages'] == 0, archived
+                    assert a.run(config, apply=True)['status'] == 'up_to_date'
+                    start()
+                    listing = cli('thread', 'list', '--project', str(project), '--json')
+                    assert 'import:codex:mac-native-acceptance' not in listing, listing
+                    # T3 0.1.14 has no `project list` CLI. Check its persisted
+                    # project archive flag after the official server restarts.
+                    for path in (database, Path(archived['backup'])):
+                        with a.readonly(path) as db:
+                            assert db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+                            assert db.execute('SELECT COUNT(*) FROM orchestration_v2_projection_messages').fetchone()[0] == 4
+                    with a.readonly(database) as db:
+                        assert db.execute('SELECT archived_at FROM orchestration_v2_projection_threads').fetchone()[0]
+                        assert db.execute('SELECT archived_at FROM projection_projects').fetchone()[0]
+                    assert hashlib.sha256(transcript.read_bytes()).hexdigest() == followup_hash
                 if gui:
                     stop()
                     from verify_macos_gui import verify as verify_gui
@@ -159,6 +188,7 @@ def verify(binary, entry=None, gui=False, empty_import=False):
                     official_cli_readback=True, source_unchanged=True, integrity='ok', running_server_deferred=True,
                     append_messages=2,
                     empty_native_import=empty_import,
+                    archive_readback=archive,
                     **gui_result)))
             finally:
                 stop()
@@ -170,5 +200,8 @@ if __name__ == '__main__':
     parser.add_argument('--entry', type=Path, help='Bundled desktop CLI entry; enables ELECTRON_RUN_AS_NODE')
     parser.add_argument('--gui', action='store_true', help='Also exercise the real app window on a disposable CI runner')
     parser.add_argument('--empty-import', action='store_true', help='Start with a title-only native Codex import')
+    parser.add_argument('--archive', action='store_true', help='Delete synthetic Codex records and verify T3 archive after restart')
     args = parser.parse_args()
-    verify(args.binary.resolve(), args.entry, args.gui, args.empty_import)
+    if args.gui and args.archive:
+        parser.error('--gui and --archive are separate acceptance scenarios')
+    verify(args.binary.resolve(), args.entry, args.gui, args.empty_import, args.archive)

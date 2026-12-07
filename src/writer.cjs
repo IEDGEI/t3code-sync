@@ -35,11 +35,21 @@ function snapshotToken() {
 }
 function project(event) {
   const p = event.payload;
-  if ((p.threadId || p.id) !== event.threadId && ['thread.metadata-updated','thread.created'].includes(event.type))
+  if (event.aggregateKind === 'project') {
+    if (event.type !== 'project.meta-updated' || p.projectId !== event.projectId || !p.archivedAt ||
+        Object.keys(p).some(key => !['projectId','archivedAt','updatedAt'].includes(key)))
+      throw Error('Unsupported project archive event.');
+    if (db.prepare('SELECT 1 FROM orchestration_v2_projection_threads WHERE project_id=? AND archived_at IS NULL AND deleted_at IS NULL').get(p.projectId))
+      throw Error('Project still has a visible chat; refusing to archive it.');
+    const result = db.prepare('UPDATE projection_projects SET archived_at=?,updated_at=? WHERE project_id=? AND archived_at IS NULL AND deleted_at IS NULL').run(p.archivedAt,p.updatedAt,p.projectId);
+    if (result.changes !== 1) throw Error('Project archive target changed.');
+    return;
+  }
+  if ((p.threadId || p.id) !== event.threadId && ['thread.metadata-updated','thread.created','thread.archived'].includes(event.type))
     throw Error('Thread identity mismatch.');
   if (event.type === 'provider-thread.updated' && p.appThreadId !== event.threadId)
     throw Error('Provider thread identity mismatch.');
-  if (!['thread.metadata-updated','thread.created','provider-thread.updated'].includes(event.type) && p.threadId !== event.threadId)
+  if (!['thread.metadata-updated','thread.created','thread.archived','provider-thread.updated'].includes(event.type) && p.threadId !== event.threadId)
     throw Error('Message thread identity mismatch.');
   if (event.type === 'thread.created') {
     if (p.historyOrigin !== 'v1_import' || p.providerInstanceId !== 'codex' ||
@@ -68,6 +78,17 @@ function project(event) {
       p.id,p.threadId,p.ordinal,p.type,p.updatedAt,JSON.stringify(p));
     db.prepare(`INSERT INTO orchestration_v2_turn_item_positions(thread_id,turn_item_id,ordinal)
       VALUES (?,?,?)`).run(p.threadId,p.id,p.ordinal);
+  } else if (event.type === 'thread.archived') {
+    if (!event.threadId.startsWith('import:codex:') || !p.archivedAt || p.deletedAt)
+      throw Error('Unsupported chat archive target.');
+    const current = db.prepare('SELECT payload_json FROM orchestration_v2_projection_threads WHERE thread_id=? AND archived_at IS NULL AND deleted_at IS NULL').get(event.threadId);
+    if (!current) throw Error('Chat archive target changed.');
+    const before = JSON.parse(current.payload_json);
+    const expected = {...before, id:event.threadId, archivedAt:p.archivedAt, updatedAt:p.updatedAt};
+    if (JSON.stringify(expected) !== JSON.stringify(p)) throw Error('Archive attempted to change other chat settings.');
+    if (db.prepare('SELECT 1 FROM orchestration_v2_projection_runs WHERE thread_id=?').get(event.threadId))
+      throw Error('T3-native activity must be preserved.');
+    db.prepare('UPDATE orchestration_v2_projection_threads SET archived_at=?,updated_at=?,payload_json=? WHERE thread_id=?').run(p.archivedAt,p.updatedAt,JSON.stringify(p),event.threadId);
   } else if (event.type === 'thread.metadata-updated') {
     const previous = db.prepare('SELECT project_id FROM orchestration_v2_projection_threads WHERE thread_id=?').get(event.threadId);
     if (p.projectId && p.projectId !== previous?.project_id) {
@@ -115,6 +136,8 @@ function prepare(input) {
   if (snapshotToken() !== input.plan.snapshot) throw Error('T3 database changed during preparation.');
   const checkpoint = db.prepare(`SELECT last_sequence FROM orchestration_v2_projection_metadata
     WHERE projection_name='thread-projections'`).get()?.last_sequence;
+  // ProjectStore applies project events in their commit transaction; they do
+  // not advance the separate thread-projections checkpoint.
   const pending = db.prepare(`SELECT COUNT(*) n FROM orchestration_events WHERE sequence>?
     AND application_event_version=2 AND aggregate_kind='thread'`).get(checkpoint).n;
   if (pending) throw Error('T3 has unapplied events; refusing to advance its checkpoint.');
@@ -124,13 +147,16 @@ function prepare(input) {
   for (const event of input.plan.events) {
     if (!event.id.startsWith('codex-autosync:v1:')) throw Error('Unexpected event identity.');
     if (db.prepare('SELECT 1 FROM orchestration_events WHERE event_id=?').get(event.id)) continue;
+    const kind = event.aggregateKind || 'thread';
+    if (!['thread','project'].includes(kind)) throw Error('Unexpected aggregate kind.');
+    const target = kind === 'project' ? event.projectId : event.threadId;
     const version = db.prepare(`SELECT COALESCE(MAX(stream_version)+1,0) v FROM orchestration_events
-      WHERE aggregate_kind='thread' AND stream_id=?`).get(event.threadId).v;
+      WHERE aggregate_kind=? AND stream_id=?`).get(kind,target).v;
     const result = db.prepare(`INSERT INTO orchestration_events
       (event_id,aggregate_kind,stream_id,stream_version,event_type,occurred_at,
        command_id,causation_event_id,correlation_id,actor_kind,payload_json,metadata_json,application_event_version)
-      VALUES (?,'thread',?,?,?,?,NULL,NULL,NULL,'server',?,'{}',2)`).run(
-      event.id,event.threadId,version,event.type,event.occurredAt,JSON.stringify(event.payload));
+      VALUES (?,?,?,?,?,?,NULL,NULL,NULL,'server',?,'{}',2)`).run(
+      event.id,kind,target,version,event.type,event.occurredAt,JSON.stringify(event.payload));
     project(event);
     sequence = Number(result.lastInsertRowid);
     written++;

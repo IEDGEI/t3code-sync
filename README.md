@@ -2,9 +2,9 @@
 
 Import missing Codex chats and refresh existing history in matching T3 projects before launch.
 
-[한국어 안내](README.ko.md) · [Windows download](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.3-preview) · [Linux / macOS downloads](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview) · [Linux guide](docs/LINUX.md) · [macOS guide](docs/MACOS.md) · [Recovery](docs/RECOVERY.md)
+[한국어 안내](README.ko.md) · [Windows download](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.4.0-preview) · [Linux / macOS downloads](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview) · [Linux guide](docs/LINUX.md) · [macOS guide](docs/MACOS.md) · [Recovery](docs/RECOVERY.md)
 
-**1.3.3 fixes newer replies waiting behind another chat’s backlog on Windows T3 0.1.14.** It accepts the verified schemas for **0.1.9 / migration 81** and **0.1.14 / migration 130**. Other schemas are rejected before writing. If an older updater stopped syncing after a T3 update, download the new Windows ZIP and rerun `Install.cmd` (reuse your custom install/data paths if applicable). Then wait for Codex's final reply, fully exit T3 and reopen it through **T3 Code (Auto Sync)**.
+**1.4.0 automatically archives imported chats and projects removed in Codex, and fixes newer replies waiting behind another chat’s backlog.** It accepts the verified schemas for **0.1.9 / migration 81** and **0.1.14 / migration 130**. Other schemas are rejected before writing. If an older updater stopped syncing after a T3 update, download the new Windows ZIP and rerun `Install.cmd` (reuse your custom install/data paths if applicable). Then wait for Codex's final reply, fully exit T3 and reopen it through **T3 Code (Auto Sync)**.
 
 An existing title-only Codex import can now receive its completed local history when its source and active project match and it has no native T3 activity. Its title, provider link and approval settings are preserved. Initial history keeps the first message and recent history, up to 200 messages, with an omission notice for older messages. The Codex original remains unchanged.
 
@@ -18,6 +18,16 @@ T3's imported copy can remain at its earlier state after you continue a chat in 
 
 It operates locally. No model calls, API keys, cloud uploads or AI tokens are used by the sync operation.
 
+## Removed Codex chats and projects
+
+Older versions imported and appended history without mirroring removals, so deleted Codex items stayed visible in T3. Version 1.4.0 archives eligible imported chats when the readable source index confirms removal or archival. Removed Codex projects are archived after checking their remaining chats. Messages stay in T3; no source history is deleted.
+
+Chats continued in T3, native T3 chats and ambiguous ownership are preserved, and their projects remain visible. A chat moved to a surviving Codex project is not treated as deleted. Missing transcripts or an unreadable/changed Codex database are not deletion evidence. The first run records a baseline if the original connection cannot be established. Previously imported, already-deleted chats can be recognized during upgrade when another matching import anchors the same source index.
+
+Archiving runs before launch, after T3 fully exits. Wait for Codex's final reply and use **T3 Code (Auto Sync)**. This release also includes the fix for one large backlog monopolizing the 500-message update batch; it does not add live sync while T3 runs.
+
+To disable automatic archiving, add `"auto_archive": false` to the installed `config.json`. Installers preserve that setting on upgrade. Archived items are not automatically restored. See [recovery](docs/RECOVERY.md#automatic-archiving).
+
 ## Install on Windows
 
 Requirements:
@@ -29,7 +39,7 @@ Requirements:
 
 **Use Node.js 24.15 or newer for the tested runtime.** A version number alone is insufficient: stock Node 22.13 lacks FTS5 and is rejected by the installer's capability check.
 
-1. Download **T3-Codex-AutoSync-Windows.zip** from the [preview release](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.3-preview).
+1. Download **T3-Codex-AutoSync-Windows.zip** from the [preview release](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.4.0-preview).
 2. Extract the archive, then run **Install.cmd**. Review the source before running it. Windows may display a warning because these scripts are unsigned.
 3. The installer finds the local executables, checks the database schema, and **automatically creates a desktop shortcut named T3 Code (Auto Sync)**. You do not need to create it yourself. It does not download dependencies or modify the T3 database.
 4. **Wait for Codex to finish its final reply**, fully exit T3, then reopen it using **T3 Code (Auto Sync)** from the desktop.
