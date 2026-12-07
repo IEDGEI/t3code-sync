@@ -1,5 +1,7 @@
 # Recovery and removing auto-sync
 
+**Live mode:** first finish active T3 work, close its desktop window, and run `Disable-Live.cmd`. Closing a client window or starting the original executable alone does not stop the live background host. Follow [Live sync recovery](LIVE-SYNC.md#status-and-recovery) before restoring a database. Live backups are named `statev2-before-live-*.sqlite`; the restore steps below also apply to them. Live settings, including `auto_archive`, are in the installed `live-mode/config.json`.
+
 ## Automatic archiving
 
 Version 1.4.0 archives eligible imported chats/projects removed in Codex. This hides them from normal lists without deleting their messages. To retain a T3 copy after removing its Codex original, add `"auto_archive": false` to the installed `config.json` before restoring the item. Keep valid JSON and use the boolean `false`, not a quoted string. Reinstallation preserves this setting. Starting T3 from its original executable also bypasses sync.

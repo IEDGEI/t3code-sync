@@ -1,5 +1,11 @@
 # Release verification
 
+## 1.5.0 Windows live mode
+
+Local validation on 2026-12-08 (KST) uses the official Windows x64 T3 0.1.14 Electron server, a private pinned server copy and disposable data. `scripts/verify_live_t3.py` starts the hidden background host, reuses it on a second start, connects two authenticated WebSocket clients, appends a completed Codex reply and observes both clients receive it without reconnecting. It then verifies no duplicates, imports another chat, archives two removed chats and their project, preserves all twelve messages, checks database integrity, and stops only the test host. No model turn is started.
+
+Shared synthetic tests cover read-only planning, verified backups, concurrent T3 changes, incomplete replies, millisecond timestamp reconciliation and unknown server rejection. Windows CI repeats the native two-client acceptance with Python 3.9 and 3.12 against the SHA-256-pinned official desktop installer. The test does not certify a second physical device, the user’s T3 Connect login, or their network. Live-mode macOS/Linux/Windows ARM acceptance is not claimed.
+
 ## 1.4.0 Windows automatic archive
 
 Validation date: 2026-12-07 (KST). Local Windows Python 3.9 / Node 24.15 passed **96 applicable tests** (121 discovered, 25 platform skips). Twenty new migration-130 archive scenarios and one migration-81 regression cover removed chats/projects, Codex archival, project deletion with projectless source chats, moves to surviving projects, preserved native T3 activity, missing transcripts, changed source databases, invalid baselines, opt-out, source-change rollback, stopped-app guards, repeated sync and message/search preservation. Installer upgrade tests also verify that `auto_archive: false` remains disabled.

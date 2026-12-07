@@ -21,7 +21,7 @@ import sys
 from typing import Any, Dict, List, Optional
 from transcripts import TranscriptError as SyncError, scan as scan_transcript, verify_guard
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 SUPPORTED_MIGRATION = 81
 SCHEMA_TABLES = (
     "orchestration_events", "orchestration_v2_projection_threads",
@@ -424,7 +424,16 @@ def appended_messages(existing, source):
         start = bisect.bisect_right(choices, cursor)
         candidates = choices[start:]
         # Exact timestamps distinguish repeated short replies; do not guess a branch.
-        exact = [i for i in candidates if source[i]["createdAt"] == message["createdAt"]]
+        # Native T3 EventSink stores UTC milliseconds. Codex can emit the same
+        # instant without a fraction (or with microseconds); compare the wire
+        # precision so a second live batch recognizes the first one.
+        def at_millisecond(value):
+            try:
+                stamp = dt.datetime.fromisoformat(value.replace('Z', '+00:00')).astimezone(dt.timezone.utc)
+                return stamp.replace(microsecond=(stamp.microsecond // 1000) * 1000)
+            except ValueError:
+                return value  # Legacy records still require exact equality.
+        exact = [i for i in candidates if at_millisecond(source[i]["createdAt"]) == at_millisecond(message["createdAt"])]
         if not exact:
             raise SyncError("Existing T3 history is not an unchanged source subsequence; left unchanged.")
         cursor = exact[0]
@@ -1028,6 +1037,14 @@ def write_report(state_dir: Path, report):
 
 
 def run(config, apply=False, launch=False):
+    if launch and config.get('live_host_config'):
+        live_config = Path(config['live_host_config'])
+        if not live_config.is_file():
+            raise SyncError('Live host configuration is missing. Re-enable or disable live mode.')
+        subprocess.Popen([sys.executable, str(live_config.with_name('live_host.py')),
+                          '--config', str(live_config), '--open'],
+                         creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+        return {'version':VERSION, 'status':'live_host_starting', 'messages':0}
     home = Path(config["t3_home"])
     exe = Path(config["t3_exe"])
     state_dir = Path(config["state_dir"])

@@ -7,3 +7,5 @@ Do not upload T3 or Codex databases, credentials, transcripts, backup files, or 
 The `source-cache` directory contains compressed selected conversation text and parser cursors. It is private, disposable local state; never attach it to a report or commit it. Cache/prefix checksums detect accidental damage and changed source history, not attacks by another process with control of the same user's files.
 
 The project writes T3's local database. Supported-schema checks, stopped-app guards, verified backups and atomic transactions are part of the security boundary and must not be bypassed to enable an unsupported version.
+
+Optional Windows live mode uses a separate pinned server copy and T3's in-process EventSink, transaction, thread locks and publication path. It does not disable the offline writer's stopped-app guard. Remote clients use T3's authenticated pairing/Connect flows; the updater does not open a public or unauthenticated listener. Treat the live configuration, server copy and local backups as private user-owned state.

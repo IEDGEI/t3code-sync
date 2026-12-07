@@ -119,6 +119,9 @@ if (Test-Path -LiteralPath $existingConfig -PathType Leaf) {
         if ($previousConfig.auto_archive -isnot [bool]) { throw 'auto_archive must be true or false.' }
         $config.auto_archive = $previousConfig.auto_archive
     }
+    if ($previousConfig.live_host_config) {
+        $config.live_host_config = $previousConfig.live_host_config
+    }
 }
 $shortcutPaths = New-Object 'System.Collections.Generic.List[string]'
 $shortcutPaths.Add($desktopShortcut)

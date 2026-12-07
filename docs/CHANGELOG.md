@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0 — Optional Windows live host
+
+- Add a private pinned T3 0.1.14 server copy and an opt-in Windows background host. Preserve the original T3 installation and offline launch mode.
+- Apply completed Codex messages, eligible new imports, project moves and archive events inside T3’s own transaction and publication path. Connected clients receive updates without restarting.
+- Add login startup, desktop pairing, existing-shortcut delegation and reversible setup. Use authenticated T3 Connect for other devices; do not open firewall ports.
+- Verify two simultaneous WebSocket clients, background start/reuse/stop, read-only planning, snapshot races, source completion, backups and idempotence. Normalize timestamp precision to T3’s millisecond storage.
+- Retain the latest 20 live backups by default; leave offline/manual backups unchanged.
+
 ## 1.4.0 — Archive removed Codex imports
 
 - Mirror verified Codex chat removal/archival and removed projects using T3 archive events and projections. Keep messages and pre-sync backups; never delete source history.

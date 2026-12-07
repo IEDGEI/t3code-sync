@@ -35,6 +35,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node --check src/writer.cjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --check src/live_server.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node --check scripts/check-runtime.cjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Run synthetic sync and installer tests
@@ -54,4 +56,20 @@ jobs:
           python scripts/verify_macos_t3.py "$target/t3-0.1.14-win32-x64/t3.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python scripts/verify_macos_t3.py "$target/t3-0.1.14-win32-x64/t3.exe" --empty-import --archive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Verify live host and two connected clients on official T3 desktop server
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'T3-Code-0.1.14-x64.exe'
+          Invoke-WebRequest 'https://github.com/pingdotgg/t3code/releases/download/v0.1.14/T3-Code-0.1.14-x64.exe' -OutFile $installer
+          if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLower() -ne '8c1f0d19635dad6d309a54bc22bb7b6fe2fd824c959cefdc03c4ffecbe6dcb53') { throw 'Official desktop checksum mismatch' }
+          $outer = Join-Path $env:RUNNER_TEMP 'desktop-installer'
+          $desktop = Join-Path $env:RUNNER_TEMP 'desktop-t3'
+          7z x $installer "-o$outer" -y | Out-Null
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $payload = Get-ChildItem -LiteralPath $outer -Recurse -Filter 'app-64.7z' | Select-Object -First 1
+          if (-not $payload) { throw 'Official desktop payload missing' }
+          7z x $payload.FullName "-o$desktop" -y | Out-Null
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/verify_live_t3.py "$desktop/T3 Code (Beta).exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

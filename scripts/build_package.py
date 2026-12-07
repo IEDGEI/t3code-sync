@@ -8,27 +8,30 @@ import tarfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+LIVE_FILES = ('scripts/Enable-Live.cmd', 'scripts/Disable-Live.cmd', 'scripts/live.ps1',
+    'scripts/live_setup.py', 'src/live_worker.py', 'src/live_server.mjs', 'src/live_runtime.py',
+    'src/live_host.py', 'docs/LIVE-SYNC.md')
 FILES = (
     'scripts/Install.cmd', 'scripts/install.ps1', 'scripts/shortcut.ps1',
     'scripts/check-runtime.cjs', 'src/autosync.py', 'src/transcripts.py', 'src/writer.cjs',
     'README.md', 'README.ko.md', 'LICENSE', 'licenses/T3-CODE-MIT.txt',
     'docs/THIRD_PARTY_NOTICES.md', 'docs/RECOVERY.md', 'docs/CONTRIBUTING.md',
     'docs/github.md', 'docs/LINUX.md', 'docs/MACOS.md', 'docs/VERIFICATION.md',
-)
+) + LIVE_FILES
 FOLDER = 'T3-Codex-AutoSync-Windows'
 LINUX_FOLDER = 'T3-Codex-AutoSync-Linux'
 MACOS_FOLDER = 'T3-Codex-AutoSync-macOS'
-LINUX_FILES = tuple(name for name in FILES if name not in (
+LINUX_FILES = tuple(name for name in FILES if name not in LIVE_FILES + (
     'scripts/Install.cmd', 'scripts/install.ps1', 'scripts/shortcut.ps1')) + (
     'scripts/Install.sh', 'scripts/install_linux.py')
-MACOS_FILES = tuple(name for name in FILES if name not in (
+MACOS_FILES = tuple(name for name in FILES if name not in LIVE_FILES + (
     'scripts/Install.cmd', 'scripts/install.ps1', 'scripts/shortcut.ps1')) + (
     'scripts/Install.command', 'scripts/install_macos.py', 'src/macos.py')
 
 
 def package_name(name):
     # Keep one double-click installer at the top of the extracted ZIP.
-    return 'Install.cmd' if name == 'scripts/Install.cmd' else name
+    return Path(name).name if name in ('scripts/Install.cmd','scripts/Enable-Live.cmd','scripts/Disable-Live.cmd') else name
 
 
 def build(platform='windows'):
@@ -48,7 +51,7 @@ def build(platform='windows'):
             raise ValueError('Required package file is missing: ' + name)
         data = path.read_bytes()
         target = Path(name).name if name in ('scripts/Install.sh', 'scripts/Install.command') else package_name(name)
-        if target == 'Install.cmd':
+        if target.endswith('.cmd'):
             data = data.replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
         if target in ('Install.sh', 'Install.command'):
             data = data.replace(b'\r\n', b'\n')
