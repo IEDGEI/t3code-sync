@@ -1,4 +1,4 @@
-"""Opt-in acceptance with an official native macOS T3 binary and disposable data.
+"""Opt-in acceptance with an official native T3 binary and disposable data.
 
 No provider/model turn is started. This is not a synthetic schema fixture test.
 """
@@ -18,15 +18,15 @@ import autosync as a
 
 
 def verify(binary, entry=None, gui=False):
-    if sys.platform != 'darwin':
-        raise RuntimeError('Native macOS is required.')
+    if gui and sys.platform != 'darwin':
+        raise RuntimeError('The GUI launcher check requires native macOS.')
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix='t3code-real-mac-') as temporary:
         root = Path(temporary).resolve()
         home, codex, project = root / 't3', root / 'codex', root / 'project'
         codex.mkdir()
         project.mkdir()
-        environment = dict(os.environ, T3CODE_HOME=str(home))
+        environment = dict(os.environ, T3CODE_HOME=str(home), T3CODE_TELEMETRY_ENABLED='false')
         if entry:
             environment['ELECTRON_RUN_AS_NODE'] = '1'
         prefix = [str(binary)] + ([str(entry)] if entry else [])
@@ -34,7 +34,8 @@ def verify(binary, entry=None, gui=False):
 
         def cli(*args):
             result = subprocess.run([*prefix, *args, '--base-dir', str(home)], cwd=str(project),
-                env=environment, capture_output=True, text=True, timeout=60)
+                env=environment, capture_output=True, text=True, encoding='utf-8', timeout=60,
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
             if result.returncode:
                 raise RuntimeError(result.stderr + result.stdout)
             return result.stdout
@@ -42,11 +43,12 @@ def verify(binary, entry=None, gui=False):
         def start():
             nonlocal server
             server = subprocess.Popen([*prefix, 'serve', '--base-dir', str(home)],
-                cwd=str(project), env=environment, stdout=log, stderr=log)
+                cwd=str(project), env=environment, stdout=log, stderr=log,
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
             deadline = time.monotonic() + 90
             while time.monotonic() < deadline:
                 if server.poll() is not None:
-                    raise RuntimeError('T3 server exited: ' + (root / 'server.log').read_text())
+                    raise RuntimeError('T3 server exited: ' + (root / 'server.log').read_text(encoding='utf-8'))
                 try:
                     runtime = json.loads((home / 'userdata/server-runtime.json').read_text())
                     if runtime['pid'] == server.pid and (home / 'userdata/statev2.sqlite').is_file():
@@ -54,12 +56,18 @@ def verify(binary, entry=None, gui=False):
                 except (OSError, ValueError, KeyError):
                     pass
                 time.sleep(0.2)
-            raise RuntimeError('T3 server did not become ready: ' + (root / 'server.log').read_text())
+            raise RuntimeError('T3 server did not become ready: ' + (root / 'server.log').read_text(encoding='utf-8'))
 
         def stop():
             nonlocal server
             if server is not None and server.poll() is None:
-                server.terminate()
+                if os.name == 'nt':
+                    # Windows terminate() leaves CLI discovery children holding
+                    # the disposable project directory open.
+                    subprocess.run(['taskkill', '/PID', str(server.pid), '/T', '/F'],
+                        capture_output=True, timeout=20, creationflags=subprocess.CREATE_NO_WINDOW)
+                else:
+                    server.terminate()
                 try:
                     server.wait(timeout=20)
                 except subprocess.TimeoutExpired:
@@ -77,7 +85,7 @@ def verify(binary, entry=None, gui=False):
                 stop()
                 database = home / 'userdata/statev2.sqlite'
                 with a.readonly(database) as db:
-                    a.verify_schema(db)
+                    compatibility = a.verify_schema(db)
                 transcript = codex / 'chat.jsonl'
                 records = [dict(type='session_meta', payload=dict(id='mac-native-acceptance', cwd=str(project)))]
                 for role, text, at in [('user','Native Mac question','2026-12-01T00:00:00.000Z'),
@@ -108,14 +116,34 @@ def verify(binary, entry=None, gui=False):
                 shown = cli('thread', 'show', 'import:codex:mac-native-acceptance', '--json')
                 assert 'Native Mac answer' in shown, shown
                 assert a.run(config, apply=True)['status'] == 'deferred_t3_running'
+                if not gui:
+                    stop()
+                    with transcript.open('a', encoding='utf-8') as stream:
+                        for role, text in [('user', 'Followup question'), ('assistant', 'Followup answer')]:
+                            stream.write(json.dumps(dict(type='response_item', timestamp='2026-12-02T00:00:00.000Z',
+                                payload=dict(type='message', role=role, content=[dict(type='input_text', text=text)]))) + '\n')
+                        stream.write(json.dumps(dict(type='event_msg', timestamp='2026-12-02T00:01:00.000Z',
+                            payload=dict(type='task_complete'))) + '\n')
+                    followup_hash = hashlib.sha256(transcript.read_bytes()).hexdigest()
+                    followup = a.run(config, apply=True)
+                    assert followup['status'] == 'synced' and followup['messages'] == 2, followup
+                    assert a.run(config, apply=True)['status'] == 'up_to_date'
+                    assert hashlib.sha256(transcript.read_bytes()).hexdigest() == followup_hash
+                    with a.readonly(database) as db:
+                        assert db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+                        if compatibility['migration'] == 130:
+                            assert db.execute('SELECT item_count FROM orchestration_v2_projection_thread_item_counts').fetchone()[0] == 4
+                    start()
+                    assert 'Followup answer' in cli('thread', 'show', 'import:codex:mac-native-acceptance', '--json')
                 gui_result = {}
                 if gui:
                     stop()
                     from verify_macos_gui import verify as verify_gui
                     gui_result = verify_gui(root, home, codex, binary)
                 print(json.dumps(dict(platform=sys.platform, architecture=__import__('platform').machine(),
-                    migration=81, schema=a.SUPPORTED_SCHEMA, import_messages=2, duplicate_prevention=True,
+                    migration=compatibility['migration'], schema=compatibility['schema'], import_messages=2, duplicate_prevention=True,
                     official_cli_readback=True, source_unchanged=True, integrity='ok', running_server_deferred=True,
+                    append_messages=2,
                     **gui_result)))
             finally:
                 stop()

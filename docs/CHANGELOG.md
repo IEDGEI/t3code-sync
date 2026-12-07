@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.1 — Windows T3 0.1.14 compatibility
+
+- Add a separately pinned migration-130 profile while retaining migration-81 support. Validate derived timeline count tables and count/search triggers before writing and again inside the transaction.
+- Test new imports, appended turns, search indexing, item counts, duplicate prevention, verified backups, rollback and missing-trigger/future-migration refusal against the official 0.1.14 schema.
+- Run the official Windows 0.1.14 server in isolated native acceptance locally and in Windows CI. Read imported and appended answers through T3's own CLI after restart.
+- Publish an updated Windows ZIP. Linux and macOS published packages retain their 1.3.0 / T3 0.1.9 verification scope.
+
 ## 1.3.0 — macOS preview added
 
 - Add a macOS installer with app-bundle discovery, explicit custom paths, read-only preview, upgrades and owned-file uninstall.

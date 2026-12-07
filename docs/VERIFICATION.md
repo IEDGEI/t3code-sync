@@ -1,5 +1,19 @@
 # Release verification
 
+## 1.3.1 Windows compatibility update
+
+Validation date: 2026-12-07 (KST). Target: official T3 Code **0.1.14**, migration **130**. The older migration-81 profile remains supported separately.
+
+- Windows Python 3.9 / Node 24.15: **66 applicable tests passed** (91 discovered, 25 platform skips), including installation and five new migration-130 tests.
+- The latest profile pins the affected tables, derived timeline counts, and all 13 count/search triggers. Missing or changed definitions and unknown migrations fail closed in Python and inside the Node transaction.
+- A schema-only fixture extracted from the official server covers importing missing chats, appending completed turns, search results, item counts, duplicate prevention, rollback, backup integrity and unchanged source transcripts. It contains no user data.
+- The official `t3-0.1.14-win32-x64.zip` was checked against SHA-256 `75b0a2e92c6b999c4daa55fc18e9d9291a6aff66d43dcedf99d3c0dab9ffc923`. With disposable data, the native server created the expected schema, imported two messages, read them through its own CLI after restart, avoided duplicates, preserved the source, verified backup/database integrity and deferred sync while T3 ran.
+- Windows CI repeats native acceptance on Python 3.9 and 3.12, including a second completed turn and another server restart. `scripts/verify_macos_t3.py` now accepts a native Windows binary too; `--gui` remains macOS-only.
+
+Migration-130 fingerprint: `5305e6de353d3559c09770d725a75ab0af696bd03d8308ae98c25920b1a33818`.
+
+This update publishes a Windows package. Native T3 0.1.14 Mac/Linux application or desktop-window acceptance is not claimed; their published 1.3.0 packages and earlier verification below still target T3 0.1.9. No model/provider turn is started by acceptance tests.
+
 ## 1.3.0 macOS preview
 
 Release target: `v1.3.0-preview`. Validation date: 2026-12-01 (KST).

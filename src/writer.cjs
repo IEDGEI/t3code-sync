@@ -1,6 +1,6 @@
 // SQLite >=3.43 is required for T3's contentless FTS5 search index.
 // Python plans the changes; this worker writes canonical events and the matching
-// T3 0.1.9 projections atomically. It waits for a parent safety/backup handshake.
+// T3 0.1.9/0.1.14 projections atomically. It waits for a parent safety/backup handshake.
 'use strict';
 const crypto = require('node:crypto');
 const readline = require('node:readline');
@@ -9,12 +9,16 @@ let db;
 let transaction = false;
 const send = value => process.stdout.write(JSON.stringify(value) + '\n');
 const rows = sql => db.prepare(sql).all().map(row => Object.values(row));
-function digestSchema(tables) {
-  return crypto.createHash('sha256').update(JSON.stringify(tables.map(name => {
-    const row = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(name);
-    if (!row) throw Error('Required T3 table is missing.');
-    return [name, row.sql];
-  }))).digest('hex');
+function digestSchema(tables, triggers = []) {
+  const definitions = [];
+  for (const [kind, names] of [['table', tables], ['trigger', triggers]]) {
+    for (const name of names) {
+      const row = db.prepare('SELECT sql FROM sqlite_master WHERE type=? AND name=?').get(kind, name);
+      if (!row) throw Error('Required T3 ' + kind + ' is missing: ' + name);
+      definitions.push([name, row.sql]);
+    }
+  }
+  return crypto.createHash('sha256').update(JSON.stringify(definitions)).digest('hex');
 }
 function snapshotToken() {
   const digest = crypto.createHash('sha256');
@@ -103,7 +107,7 @@ function prepare(input) {
   db.exec('PRAGMA busy_timeout=5000; BEGIN IMMEDIATE');
   transaction = true;
   const migration = db.prepare('SELECT MAX(migration_id) version FROM effect_sql_migrations').get().version;
-  if (migration !== input.migration || digestSchema(input.tables) !== input.schema)
+  if (migration !== input.migration || digestSchema(input.tables, input.triggers) !== input.schema)
     throw Error('Unsupported T3 database schema.');
   if (snapshotToken() !== input.plan.snapshot) throw Error('T3 database changed during preparation.');
   const checkpoint = db.prepare(`SELECT last_sequence FROM orchestration_v2_projection_metadata

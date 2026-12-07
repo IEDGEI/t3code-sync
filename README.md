@@ -2,9 +2,11 @@
 
 Import missing Codex chats and refresh existing history in matching T3 projects before launch.
 
-[한국어 안내](README.ko.md) · [Windows / Linux / macOS downloads](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview) · [Linux guide](docs/LINUX.md) · [macOS guide](docs/MACOS.md) · [Recovery](docs/RECOVERY.md)
+[한국어 안내](README.ko.md) · [Windows download](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.1-preview) · [Linux / macOS downloads](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview) · [Linux guide](docs/LINUX.md) · [macOS guide](docs/MACOS.md) · [Recovery](docs/RECOVERY.md)
 
-**1.3.0 adds a macOS preview.** Windows, Linux and macOS target T3 Code **0.1.9**, database migration **81** and a specific schema fingerprint. Other schemas are rejected before writing. See [verification scope](docs/VERIFICATION.md). Intel and Apple Silicon macOS 15 each passed 68 applicable tests and real T3 chat-window acceptance. Remaining Gatekeeper/Dock and platform limits are recorded there. This is an independent community tool, unaffiliated with T3 Tools or OpenAI.
+**1.3.1 adds Windows compatibility with T3 Code 0.1.14.** It accepts the verified schemas for **0.1.9 / migration 81** and **0.1.14 / migration 130**. Other schemas are rejected before writing. If an older updater stopped syncing after a T3 update, download the new Windows ZIP and rerun `Install.cmd` (reuse your custom install/data paths if applicable). Then wait for Codex's final reply, fully exit T3 and reopen it through **T3 Code (Auto Sync)**.
+
+The published Linux and macOS packages remain at 1.3.0, validated with T3 0.1.9. Latest-T3 native validation in this release covers Windows only; see [verification scope](docs/VERIFICATION.md). This is an independent community tool, unaffiliated with T3 Tools or OpenAI.
 
 ## The problem
 
@@ -17,13 +19,13 @@ It operates locally. No model calls, API keys, cloud uploads or AI tokens are us
 Requirements:
 
 - Windows desktop session.
-- T3 Code 0.1.9 with a compatible migration-81 database, and the target projects already added in T3.
+- T3 Code 0.1.9 or 0.1.14 with a matching verified database schema, and the target projects already added in T3.
 - Local Codex history at `CODEX_HOME` or `%USERPROFILE%\.codex`.
 - Python 3.9+ with `pythonw.exe`, and Node.js 22.13+ with modern SQLite/FTS5. Local validation used Python 3.9 and Node.js 24.15.
 
 **Use Node.js 24.15 or newer for the tested runtime.** A version number alone is insufficient: stock Node 22.13 lacks FTS5 and is rejected by the installer's capability check.
 
-1. Download **T3-Codex-AutoSync-Windows.zip** from the [preview release](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview).
+1. Download **T3-Codex-AutoSync-Windows.zip** from the [preview release](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.1-preview).
 2. Extract the archive, then run **Install.cmd**. Review the source before running it. Windows may display a warning because these scripts are unsigned.
 3. The installer finds the local executables, checks the database schema, and **automatically creates a desktop shortcut named T3 Code (Auto Sync)**. You do not need to create it yourself. It does not download dependencies or modify the T3 database.
 4. **Wait for Codex to finish its final reply**, fully exit T3, then reopen it using **T3 Code (Auto Sync)** from the desktop.

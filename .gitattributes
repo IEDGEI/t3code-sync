@@ -8,3 +8,5 @@
 *.cmd text eol=crlf
 *.sh text eol=lf
 *.command text eol=lf
+# Exact upstream SQL, including literal whitespace used by search triggers.
+tests/schema_fixture_130.sql -text whitespace=-blank-at-eol

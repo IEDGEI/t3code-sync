@@ -21,7 +21,7 @@ import sys
 from typing import Any, Dict, List, Optional
 from transcripts import TranscriptError as SyncError, scan as scan_transcript, verify_guard
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 SUPPORTED_MIGRATION = 81
 SCHEMA_TABLES = (
     "orchestration_events", "orchestration_v2_projection_threads",
@@ -32,6 +32,21 @@ SCHEMA_TABLES = (
 )
 # Filled from, and verified against, the installed T3 0.1.9 database.
 SUPPORTED_SCHEMA = "0adb585032548396648a76542b93c8415ce075fbe9063be34948ffe4f04f5c50"
+# T3 0.1.14 adds derived timeline counts. Pin their triggers and the search
+# triggers too: accepting only the new table columns would miss broken indexes.
+LATEST_TABLES = SCHEMA_TABLES + (
+    "orchestration_v2_projection_turn_item_counts",
+    "orchestration_v2_projection_thread_item_counts",
+    "orchestration_v2_message_search",
+)
+LATEST_TRIGGERS = tuple("orchestration_v2_" + name for name in (
+    "message_search_delete", "message_search_insert", "message_search_thread_exclude",
+    "message_search_thread_include", "message_search_update",
+    "thread_item_counts_count_delete", "thread_item_counts_count_insert",
+    "thread_item_counts_count_update", "thread_item_counts_run_delete", "thread_item_counts_run_insert",
+    "turn_item_counts_delete", "turn_item_counts_insert", "turn_item_counts_update",
+))
+LATEST_SCHEMA = "5305e6de353d3559c09770d725a75ab0af696bd03d8308ae98c25920b1a33818"
 PREFIX = "codex-autosync:v1:"
 MAX_BATCH_MESSAGES = 500
 INITIAL_HISTORY_MESSAGES = 200
@@ -59,20 +74,28 @@ def readonly(path: Path) -> sqlite3.Connection:
     return db
 
 
-def schema_digest(db: sqlite3.Connection) -> str:
+def schema_digest(db: sqlite3.Connection, tables=SCHEMA_TABLES, triggers=()) -> str:
     definitions = []
-    for name in SCHEMA_TABLES:
-        row = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone()
-        if row is None:
-            raise SyncError("Required T3 table is missing: " + name)
-        definitions.append([name, row[0]])
+    for kind, names in (("table", tables), ("trigger", triggers)):
+        for name in names:
+            row = db.execute("SELECT sql FROM sqlite_master WHERE type=? AND name=?", (kind, name)).fetchone()
+            if row is None:
+                raise SyncError("Required T3 " + kind + " is missing: " + name)
+            definitions.append([name, row[0]])
     return hashlib.sha256(json_text(definitions).encode()).hexdigest()
 
 
-def verify_schema(db: sqlite3.Connection) -> None:
+def verify_schema(db: sqlite3.Connection) -> dict:
     migration = db.execute("SELECT MAX(migration_id) FROM effect_sql_migrations").fetchone()[0]
-    if migration != SUPPORTED_MIGRATION or schema_digest(db) != SUPPORTED_SCHEMA:
-        raise SyncError("Unsupported T3 database version; no changes were made.")
+    if migration == SUPPORTED_MIGRATION:
+        tables, triggers, expected = SCHEMA_TABLES, (), SUPPORTED_SCHEMA
+    elif migration == 130:
+        tables, triggers, expected = LATEST_TABLES, LATEST_TRIGGERS, LATEST_SCHEMA
+    else:
+        raise SyncError("Unsupported T3 database migration %s; supported: 81 (0.1.9), 130 (0.1.14). No changes were made." % migration)
+    if schema_digest(db, tables, triggers) != expected:
+        raise SyncError("Unsupported T3 database schema at migration %s; no changes were made." % migration)
+    return dict(migration=migration, schema=expected, tables=tables, triggers=triggers)
 
 
 def snapshot_token(db: sqlite3.Connection) -> str:
@@ -688,6 +711,8 @@ def apply_plan(db_path: Path, plan, backup_dir: Path, guard, node_exe=None):
     node_exe = node_exe or shutil.which("node.exe" if os.name == "nt" else "node")
     if not node_exe:
         raise SyncError("Node.js 22.13+ with node:sqlite is required.")
+    with readonly(db_path) as db:
+        compatibility = verify_schema(db)
     environment = dict(os.environ, NODE_NO_WARNINGS="1")
     worker = subprocess.Popen(
         [str(node_exe), str(Path(__file__).with_name("writer.cjs")), str(db_path.resolve())],
@@ -695,8 +720,7 @@ def apply_plan(db_path: Path, plan, backup_dir: Path, guard, node_exe=None):
         encoding="utf-8", env=environment,
         creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
     try:
-        worker.stdin.write(json_text({"migration": SUPPORTED_MIGRATION, "schema": SUPPORTED_SCHEMA,
-                                     "tables": SCHEMA_TABLES, "plan": plan}) + "\n")
+        worker.stdin.write(json_text(dict(compatibility, plan=plan)) + "\n")
         worker.stdin.flush()
         prepared = worker.stdout.readline()
         if not prepared:

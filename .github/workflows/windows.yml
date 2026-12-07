@@ -43,3 +43,13 @@ jobs:
       - name: Build distribution
         shell: pwsh
         run: python scripts/build_package.py
+      - name: Verify official Windows T3 0.1.14 import and append
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 't3-0.1.14-win32-x64.zip'
+          Invoke-WebRequest 'https://github.com/pingdotgg/t3code/releases/download/v0.1.14/t3-0.1.14-win32-x64.zip' -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLower() -ne '75b0a2e92c6b999c4daa55fc18e9d9291a6aff66d43dcedf99d3c0dab9ffc923') { throw 'Official T3 checksum mismatch' }
+          $target = Join-Path $env:RUNNER_TEMP 'official-t3'
+          Expand-Archive -LiteralPath $archive -DestinationPath $target
+          python scripts/verify_macos_t3.py "$target/t3-0.1.14-win32-x64/t3.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
