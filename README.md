@@ -2,11 +2,13 @@
 
 Import missing Codex chats and refresh existing history in matching T3 projects before launch.
 
-[한국어 안내](README.ko.md) · [Windows download](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.2-preview) · [Linux / macOS downloads](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview) · [Linux guide](docs/LINUX.md) · [macOS guide](docs/MACOS.md) · [Recovery](docs/RECOVERY.md)
+[한국어 안내](README.ko.md) · [Windows download](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.3-preview) · [Linux / macOS downloads](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview) · [Linux guide](docs/LINUX.md) · [macOS guide](docs/MACOS.md) · [Recovery](docs/RECOVERY.md)
 
-**1.3.2 fixes imported Codex chats that show a title but no messages on Windows T3 0.1.14.** It accepts the verified schemas for **0.1.9 / migration 81** and **0.1.14 / migration 130**. Other schemas are rejected before writing. If an older updater stopped syncing after a T3 update, download the new Windows ZIP and rerun `Install.cmd` (reuse your custom install/data paths if applicable). Then wait for Codex's final reply, fully exit T3 and reopen it through **T3 Code (Auto Sync)**.
+**1.3.3 fixes newer replies waiting behind another chat’s backlog on Windows T3 0.1.14.** It accepts the verified schemas for **0.1.9 / migration 81** and **0.1.14 / migration 130**. Other schemas are rejected before writing. If an older updater stopped syncing after a T3 update, download the new Windows ZIP and rerun `Install.cmd` (reuse your custom install/data paths if applicable). Then wait for Codex's final reply, fully exit T3 and reopen it through **T3 Code (Auto Sync)**.
 
 An existing title-only Codex import can now receive its completed local history when its source and active project match and it has no native T3 activity. Its title, provider link and approval settings are preserved. Initial history keeps the first message and recent history, up to 200 messages, with an omission notice for older messages. The Codex original remains unchanged.
+
+The 500-message launch limit is shared across existing chats with pending replies, with unused shares reassigned. An older large backlog can no longer take the entire batch when other existing chats also need updates. Sync runs immediately before launching T3; finish the Codex reply, fully exit T3, then reopen through Auto Sync.
 
 The published Linux and macOS packages remain at 1.3.0, validated with T3 0.1.9. Latest-T3 native validation in this release covers Windows only; see [verification scope](docs/VERIFICATION.md). This is an independent community tool, unaffiliated with T3 Tools or OpenAI.
 
@@ -27,7 +29,7 @@ Requirements:
 
 **Use Node.js 24.15 or newer for the tested runtime.** A version number alone is insufficient: stock Node 22.13 lacks FTS5 and is rejected by the installer's capability check.
 
-1. Download **T3-Codex-AutoSync-Windows.zip** from the [preview release](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.2-preview).
+1. Download **T3-Codex-AutoSync-Windows.zip** from the [preview release](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.3-preview).
 2. Extract the archive, then run **Install.cmd**. Review the source before running it. Windows may display a warning because these scripts are unsigned.
 3. The installer finds the local executables, checks the database schema, and **automatically creates a desktop shortcut named T3 Code (Auto Sync)**. You do not need to create it yourself. It does not download dependencies or modify the T3 database.
 4. **Wait for Codex to finish its final reply**, fully exit T3, then reopen it using **T3 Code (Auto Sync)** from the desktop.

@@ -1,5 +1,11 @@
 # Release verification
 
+## 1.3.3 Windows batch allocation fix
+
+Validation date: 2026-12-07 (KST). Local Windows Python 3.9 / Node 24.15 passed **75 applicable tests** (100 discovered, 25 skips). Regression scenarios include 600 pending messages in an earlier chat and 18 in a later chat: the 500-message batch selects 482 + 18, then imports the remaining 118 on the next run without duplication. Two large backlogs receive 250 messages each. These tests use a rollback-journal fixture and cover the parent backup handshake; the writer connection disables cache spilling so the prepared transaction does not block that backup. See the [SQLite cache-spill documentation](https://www.sqlite.org/pragma.html#pragma_cache_spill).
+
+The normal 500-message limit remains. Sync still runs before launch, and incomplete Codex turns remain deferred. This release does not add live sync while T3 is running.
+
 ## 1.3.2 Windows title-only import repair
 
 Validation date: 2026-12-07 (KST). Windows Python 3.9 / Node 24.15 passed **73 applicable tests** (98 discovered, 25 skips). Seven new regressions cover empty native Codex links, provider/project/fork/activity guards, preservation of approval settings, repeated sync and later append, rollback, and the 200-message initial-history cap.

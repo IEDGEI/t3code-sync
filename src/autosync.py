@@ -21,7 +21,7 @@ import sys
 from typing import Any, Dict, List, Optional
 from transcripts import TranscriptError as SyncError, scan as scan_transcript, verify_guard
 
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 SUPPORTED_MIGRATION = 81
 SCHEMA_TABLES = (
     "orchestration_events", "orchestration_v2_projection_threads",
@@ -622,6 +622,23 @@ def initial_thread_events(source, project, messages, omitted):
     return events, title
 
 
+def allocate_messages(sizes, budget):
+    """Share the batch across ready chats, then reuse unused shares."""
+    allocated = [0] * len(sizes)
+    pending = [i for i, size in enumerate(sizes) if size > 0]
+    while budget > 0 and pending:
+        share = max(1, budget // len(pending))
+        remaining = []
+        for i in pending:
+            take = min(sizes[i] - allocated[i], share, budget)
+            allocated[i] += take
+            budget -= take
+            if allocated[i] < sizes[i]:
+                remaining.append(i)
+        pending = remaining
+    return allocated
+
+
 def build_plan(db_path: Path, codex_home: Path, cache_dir=None, writable_cache=False):
     sources, roots, index_signature = read_sources(codex_home)
     paths = {key:Path(value['rollout_path']) for key,value in sources.items() if value.get('rollout_path')}
@@ -638,6 +655,7 @@ def build_plan(db_path: Path, codex_home: Path, cache_dir=None, writable_cache=F
         reports = []
         source_guards = {}
         diagnostics = []
+        updates = []
         total = 0
         projects = [dict(row) for row in db.execute('SELECT * FROM projection_projects '
                     'WHERE deleted_at IS NULL AND archived_at IS NULL')]
@@ -698,10 +716,6 @@ def build_plan(db_path: Path, codex_home: Path, cache_dir=None, writable_cache=F
                        or message.get("streaming") for message in existing):
                     raise SyncError("Chat contains native or streaming activity; left unchanged.")
                 additions = appended_messages(existing, source)
-                remaining = MAX_BATCH_MESSAGES - total
-                if remaining <= 0 and additions:
-                    raise SyncError("Batch limit reached; remaining messages will be synced next launch.")
-                additions = additions[:remaining]
                 max_ordinal = db.execute("SELECT COALESCE(MAX(ordinal),0) FROM orchestration_v2_projection_turn_items "
                                          "WHERE thread_id=?", (thread_id,)).fetchone()[0]
                 max_ordinal = max(max_ordinal, db.execute(
@@ -710,24 +724,32 @@ def build_plan(db_path: Path, codex_home: Path, cache_dir=None, writable_cache=F
                 for pending in db.execute("SELECT payload_json FROM orchestration_events WHERE stream_id=? "
                                           "AND sequence>? AND event_type='turn-item.updated'", (thread_id, checkpoint)):
                     max_ordinal = max(max_ordinal, json.loads(pending[0]).get("ordinal", 0))
-                thread_events = []
-                for index, message in enumerate(additions, max_ordinal + 1):
-                    thread_events.extend(event_pair(thread_id, message, index))
-                if additions or moved:
-                    thread['id'] = thread_id
-                    thread["updatedAt"] = max(thread["updatedAt"], additions[-1]["createdAt"] if additions else
-                                             dt.datetime.now(dt.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z'))
-                    if moved:
-                        thread['projectId'] = project['project_id']
-                    thread_events.append(metadata_event(thread))
-                    source_guards.update(guards)
-                events.extend(thread_events)
-                total += len(additions)
-                report.update(status="ready" if additions or moved else "up_to_date", messages=len(additions),
-                              action='move' if moved else 'update')
+                updates.append(dict(thread_id=thread_id, thread=thread, additions=additions,
+                                    ordinal=max_ordinal, moved=moved, project=project,
+                                    guards=guards, report=report))
             except (SyncError, OSError) as exc:
                 report.update(status="skipped", reason=str(exc))
             reports.append(report)
+        allocations = allocate_messages([len(update['additions']) for update in updates], MAX_BATCH_MESSAGES - total)
+        for update, count in zip(updates, allocations):
+            thread_id, thread, report = update['thread_id'], update['thread'], update['report']
+            additions = update['additions'][:count]
+            for index, message in enumerate(additions, update['ordinal'] + 1):
+                events.extend(event_pair(thread_id, message, index))
+            if additions or update['moved']:
+                thread['id'] = thread_id
+                thread['updatedAt'] = max(thread['updatedAt'], additions[-1]['createdAt'] if additions else
+                                         dt.datetime.now(dt.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z'))
+                if update['moved']:
+                    thread['projectId'] = update['project']['project_id']
+                events.append(metadata_event(thread))
+                source_guards.update(update['guards'])
+            total += count
+            report.update(status='ready' if additions or update['moved'] else 'up_to_date', messages=count,
+                          action='move' if update['moved'] else 'update',
+                          remainingMessages=len(update['additions']) - count)
+            if update['additions'] and not count and not update['moved']:
+                report.update(status='skipped', reason='Batch limit reached; remaining messages will be synced next launch.')
         for native_id, source_info in sources.items():
             thread_id = 'import:codex:' + native_id
             if thread_id in existing_ids or native_id not in paths or not user_source(source_info) or source_info.get('archived'):

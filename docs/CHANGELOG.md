@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.3 — Share existing-chat updates across the batch
+
+- Allocate the 500-message batch across existing chats with pending additions, then reuse unused shares. A large early backlog no longer consumes the entire batch ahead of a later chat. Report remainingMessages per existing chat.
+- Keep source order and exact message identities, completed-turn filtering, native-activity refusal, backups and schema checks unchanged.
+- Prevent prepared writes from taking an exclusive rollback-journal lock before the parent backup by disabling cache spilling on the writer connection. Full-batch regression tests cover backup completion, fair allocation and duplicate prevention.
+
 ## 1.3.2 — Fill title-only Codex imports
 
 - Seed completed history into an existing empty Codex link only when source/project ownership matches and no native messages, runs, runtime, forks or activity events exist.

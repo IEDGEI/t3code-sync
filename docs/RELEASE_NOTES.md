@@ -1,16 +1,16 @@
-# 1.3.2 preview — Fix title-only Codex imports on Windows
+# 1.3.3 preview — Keep newer replies from waiting behind a large backlog
 
-T3에서 Codex 대화 제목은 보이지만 본문이 비어 있는 경우를 보완했습니다. 기존 자동 갱신기는 이미 등록된 빈 대화에 초기 기록이 없으면 건너뛰었습니다.
+가져온 뒤 새 답변이 갱신되지 않는 원인 하나를 수정했습니다. 기존에는 먼저 처리하는 대화의 밀린 기록이 실행당 500개 한도를 모두 차지할 수 있었습니다.
 
-- 원본·프로젝트가 일치하고 T3에서 새로 진행한 내용이 없는 빈 대화에 완료된 본문을 가져옵니다.
-- 기존 대화 ID·제목·Codex 연결·승인 설정을 유지합니다. 원본 기록은 변경하지 않습니다.
-- 처음 가져올 때는 첫 메시지와 최근 기록을 합쳐 최대 200개를 표시하고 이전 메시지 생략 안내를 넣습니다.
-- Windows T3 0.1.14 지원 및 기존 0.1.9 호환성을 유지합니다.
+- 갱신할 기존 대화들에 처리량을 나누고, 남는 몫은 다시 배정합니다.
+- 밀린 기록 600개와 다른 대화의 새 기록 18개가 있으면, 한 번에 482개 + 18개를 반영합니다.
+- 대화별 남은 추가 기록을 remainingMessages로 보고합니다.
+- 백업을 준비하는 동안 대량 쓰기가 멈추는 롤백 저널 잠금 문제도 보완했습니다.
 
-Windows ZIP을 풀고 **Install.cmd**를 다시 실행하세요. Codex의 최종 답변이 끝나면 T3를 완전히 종료한 뒤 **T3 Code (Auto Sync)**로 실행합니다. 직접 지정한 설치·데이터 경로가 있다면 기존 경로를 사용하세요.
+**갱신 시점은 T3 실행 직전입니다.** Codex의 최종 답변이 끝나면 T3를 완전히 종료하고 **T3 Code (Auto Sync)**로 다시 실행하세요. T3가 열려 있으면 갱신은 다음 실행으로 미룹니다. 진행 중인 답변도 완료 뒤 반영합니다.
 
-Windows 적용 대상 테스트 73개와 공식 T3의 빈 대화 채우기·재시작 후 조회·추가 답변 동기화를 검증했습니다. [검증 범위](https://github.com/IEDGEI/t3code-sync/blob/main/docs/VERIFICATION.md)를 참고하세요. 이번 배포는 Windows용이며, Mac·Linux는 [기존 1.3.0 릴리스](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview)를 유지합니다.
+Windows ZIP을 풀고 **Install.cmd**를 다시 실행하세요. 직접 지정한 설치·데이터 경로가 있다면 기존 경로를 사용하세요. T3 0.1.14 및 0.1.9의 검증된 DB 구조를 지원합니다. [검증 범위](https://github.com/IEDGEI/t3code-sync/blob/main/docs/VERIFICATION.md)를 참고하세요. Mac·Linux 배포본은 [기존 1.3.0 릴리스](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview)를 유지합니다.
 
 ---
 
-Fills completed history into an existing title-only Codex import after strict source/project ownership and no-native-activity checks. Preserves the thread identity, title, provider connection and approval settings. Keeps the existing 200-message initial-history cap and omission notice, with unchanged Codex source data. Run the Windows installer again, then fully quit T3 and reopen it through Auto Sync after Codex finishes replying.
+Shares the 500-message launch budget across existing chats with pending replies and reassigns unused shares. A large earlier backlog no longer takes the whole batch ahead of a later chat. Preserves source order, duplicate prevention, completed-turn filtering and verified backups. Also avoids a rollback-journal backup deadlock during prepared full-batch writes. Fully exit T3 and use Auto Sync after Codex finishes replying; this does not add live sync while T3 is open.

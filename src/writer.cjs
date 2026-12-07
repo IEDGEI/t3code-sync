@@ -104,7 +104,10 @@ function project(event) {
 }
 function prepare(input) {
   db = new DatabaseSync(process.argv[2]);
-  db.exec('PRAGMA busy_timeout=5000; BEGIN IMMEDIATE');
+  // The parent must read the pre-commit snapshot for its verified backup.
+  // A cache spill can otherwise take an exclusive rollback-journal lock and
+  // deadlock that handshake on a full batch. This is connection-local.
+  db.exec('PRAGMA busy_timeout=5000; PRAGMA cache_spill=OFF; BEGIN IMMEDIATE');
   transaction = true;
   const migration = db.prepare('SELECT MAX(migration_id) version FROM effect_sql_migrations').get().version;
   if (migration !== input.migration || digestSchema(input.tables, input.triggers) !== input.schema)

@@ -149,6 +149,37 @@ class ProjectImportTests(unittest.TestCase):
         self.assertEqual(a.normalize_project_path(r'\\?\C:\My Project'),a.normalize_project_path('c:/my project/'))
         self.assertEqual(a.normalize_project_path(r'\\?\UNC\server\share\x'),a.normalize_project_path(r'\\server\share\x'))
 
+    def test_large_backlog_does_not_starve_later_chat_and_unused_share_is_reused(self):
+        self.add_source('bulk')
+        self.apply(a.build_plan(self.db_path, self.codex))
+        self.add_source('bulk', count=602)
+        self.add_source('new', count=20)
+        plan = a.build_plan(self.db_path, self.codex)
+        reports = {r['threadId']: r for r in plan['threads']}
+        self.assertEqual(plan['messages'], 500)
+        self.assertEqual(reports['import:codex:bulk']['messages'], 482)
+        self.assertEqual(reports['import:codex:new']['messages'], 18)
+        self.assertEqual(reports['import:codex:bulk']['remainingMessages'], 118)
+        self.apply(plan)
+        following = a.build_plan(self.db_path, self.codex)
+        self.assertEqual(following['messages'], 118)
+        self.assertEqual(next(r for r in following['threads'] if r['threadId']=='import:codex:new')['messages'], 0)
+        self.apply(following)
+        self.assertEqual(a.build_plan(self.db_path, self.codex)['events'], [])
+
+    def test_two_large_backlogs_share_the_batch_without_duplicates(self):
+        self.add_source('bulk')
+        self.apply(a.build_plan(self.db_path, self.codex))
+        self.add_source('bulk', count=602)
+        self.add_source('new', count=602)
+        plan = a.build_plan(self.db_path, self.codex)
+        self.assertEqual(plan['messages'], 500)
+        self.assertEqual([r['messages'] for r in plan['threads']], [250, 250])
+        self.apply(plan)
+        with a.readonly(self.db_path) as db:
+            counts = db.execute("SELECT thread_id,COUNT(*) FROM orchestration_v2_projection_messages GROUP BY thread_id ORDER BY thread_id").fetchall()
+            self.assertEqual([r[1] for r in counts], [252, 252])
+
 
 if __name__=='__main__':
     unittest.main()
