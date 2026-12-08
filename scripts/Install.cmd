@@ -6,9 +6,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%INSTALL_SCRIPT%" %*
 set "INSTALL_EXIT=%ERRORLEVEL%"
 if not "%INSTALL_EXIT%"=="0" goto failed
 echo.
-echo Created: T3 Code (Auto Sync) shortcut (desktop by default).
-echo Fully exit T3, then use that shortcut to refresh imported chats.
-echo If T3 is already running, it opens without syncing.
+echo Installation completed. See the installed mode above.
+echo Default Live mode checks on startup and every 5 minutes (300 seconds).
+echo Use the desktop T3 shortcut. -Offline selects sync-before-launch only.
 goto finish
 :failed
 echo.

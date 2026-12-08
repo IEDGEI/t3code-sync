@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.0 — Repeated native Codex handoffs
+
+- Make Windows `Install.cmd` enable Live mode by default, replace older intervals with 300 seconds, preserve pairing ports and restart the recognized idle host. Keep `-Offline` as an explicit option; verify the actual ZIP installer and a live 60-second upgrade.
+
+- Reconcile completed native T3 conversations with their shared Codex source using strong thread/turn/item identities and matching text. Preserve native messages, runs and tool output; append only missing messages, including verified gaps between turns.
+- Keep streaming, unfinished/failed/interrupted, forked, divergent, ambiguous and workspace-mismatched histories protected. Extend snapshot guards to run state and timeline positions.
+- Reserve verified item positions in the server transaction so live EventSink normalization does not place new Codex replies before native T3 runs.
+- Pass the configured Codex home to the default T3 provider on launch. Preserve the existing 300-second interval and desktop/server lifetime.
+- Add a no-model-API test with actual T3 and Codex runtimes, repeated handoffs, two live clients and a T3-created conversation; add identity, divergence, incomplete-tail, partial-batch and ordering regressions.
+
 ## 1.5.1 — Desktop-coupled live host
 
 - Start live sync through the PC desktop shortcut and stop after its last T3 window closes. Minimized windows keep the host alive; active T3 runs defer shutdown until completion. Keep the independent background mode as an explicit option.

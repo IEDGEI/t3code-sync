@@ -14,6 +14,8 @@ const queries = [
   'SELECT project_id,title,workspace_root,deleted_at,archived_at FROM projection_projects ORDER BY project_id',
   'SELECT provider_thread_id,payload_json FROM orchestration_v2_projection_provider_threads ORDER BY provider_thread_id',
   'SELECT thread_id,runtime_payload_json FROM provider_session_runtime ORDER BY thread_id',
+  'SELECT run_id,status,payload_json FROM orchestration_v2_projection_runs ORDER BY run_id',
+  'SELECT thread_id,turn_item_id,ordinal FROM orchestration_v2_turn_item_positions ORDER BY thread_id,turn_item_id',
 ];
 
 export function start(ctx) {
@@ -79,6 +81,17 @@ export function start(ctx) {
       // state and project archives. Publications happen only after commit.
       let write=eventSink.withProviderBatch(fx.gen(function* () {
         if((yield* snapshot())!==plan.snapshot) return 0;
+        // T3 allocates run-less items in the pre-run (0..999999) range unless
+        // a position already exists. Reserve the verified transcript order in
+        // this same transaction before EventSink normalizes and publishes it.
+        for(const event of events.filter(e=>e.type==='turn-item.updated')) {
+          const p=event.payload;
+          if(!p.id.startsWith('codex-autosync:v1:') || p.runId!==null || p.nodeId!==null
+              || !Number.isSafeInteger(p.ordinal) || p.ordinal<0) throw new Error('Invalid import position');
+          const occupied=yield* sql.unsafe('SELECT turn_item_id FROM orchestration_v2_turn_item_positions WHERE thread_id=? AND (turn_item_id=? OR ordinal=?)',[p.threadId,p.id,p.ordinal]);
+          if(occupied.length) throw new Error('Import position is already occupied');
+          yield* sql.unsafe('INSERT INTO orchestration_v2_turn_item_positions(thread_id,turn_item_id,ordinal) VALUES(?,?,?)',[p.threadId,p.id,p.ordinal]);
+        }
         const committed=events.length ? yield* eventSink.write({events}) : [];
         for(const event of events) {
           const p=event.payload;

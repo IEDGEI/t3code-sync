@@ -21,7 +21,7 @@ import sys
 from typing import Any, Dict, List, Optional
 from transcripts import TranscriptError as SyncError, scan as scan_transcript, verify_guard
 
-VERSION = "1.5.1"
+VERSION = "1.6.0"
 SUPPORTED_MIGRATION = 81
 SCHEMA_TABLES = (
     "orchestration_events", "orchestration_v2_projection_threads",
@@ -108,6 +108,8 @@ def snapshot_token(db: sqlite3.Connection) -> str:
         "SELECT project_id,title,workspace_root,deleted_at,archived_at FROM projection_projects ORDER BY project_id",
         "SELECT provider_thread_id,payload_json FROM orchestration_v2_projection_provider_threads ORDER BY provider_thread_id",
         "SELECT thread_id,runtime_payload_json FROM provider_session_runtime ORDER BY thread_id",
+        "SELECT run_id,status,payload_json FROM orchestration_v2_projection_runs ORDER BY run_id",
+        "SELECT thread_id,turn_item_id,ordinal FROM orchestration_v2_turn_item_positions ORDER BY thread_id,turn_item_id",
     ):
         for row in db.execute(query):
             digest.update(json_text(list(row)).encode())
@@ -363,8 +365,16 @@ def parse_messages(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     finish_turn()
     messages = []
     occurrences = {}
+    active_turn = None
     for index, record in enumerate(records):
         payload = record.get("payload") or {}
+        if record.get('type') == 'event_msg' and payload.get('type') == 'task_started':
+            active_turn = payload.get('turn_id')
+        elif record.get('type') == 'event_msg' and payload.get('type') in ('task_complete', 'turn_aborted'):
+            active_turn = None
+        metadata = payload.get('internal_chat_message_metadata_passthrough') or {}
+        turn_id = metadata.get('turn_id') if isinstance(metadata, dict) else None
+        turn_id = turn_id or payload.get('turn_id') or active_turn
         canonical_user = record.get("type") == "event_msg" and payload.get("type") == "user_message"
         response = record.get("type") == "response_item" and payload.get("type") == "message"
         if not canonical_user and not response:
@@ -404,12 +414,21 @@ def parse_messages(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         occurrences[identity] = occurrence + 1
         messages.append({"role": role, "text": text, "createdAt": timestamp,
                          "sourceId": payload.get("id"), "hidden": role == "user" and hidden_user(payload),
-                         "occurrence": occurrence, "response_user": not canonical_user and role == "user"})
+                         "occurrence": occurrence, "response_user": not canonical_user and role == "user",
+                         "turnId": turn_id})
     return messages
 
 
 def message_key(message):
     return message["role"], message["text"].strip()
+
+
+def at_millisecond(value):
+    try:
+        stamp = dt.datetime.fromisoformat(value.replace('Z', '+00:00')).astimezone(dt.timezone.utc)
+        return stamp.replace(microsecond=(stamp.microsecond // 1000) * 1000)
+    except ValueError:
+        return value
 
 
 def appended_messages(existing, source):
@@ -427,17 +446,160 @@ def appended_messages(existing, source):
         # Native T3 EventSink stores UTC milliseconds. Codex can emit the same
         # instant without a fraction (or with microseconds); compare the wire
         # precision so a second live batch recognizes the first one.
-        def at_millisecond(value):
-            try:
-                stamp = dt.datetime.fromisoformat(value.replace('Z', '+00:00')).astimezone(dt.timezone.utc)
-                return stamp.replace(microsecond=(stamp.microsecond // 1000) * 1000)
-            except ValueError:
-                return value  # Legacy records still require exact equality.
         exact = [i for i in candidates if at_millisecond(source[i]["createdAt"]) == at_millisecond(message["createdAt"])]
         if not exact:
             raise SyncError("Existing T3 history is not an unchanged source subsequence; left unchanged.")
         cursor = exact[0]
     return [message for message in source[cursor + 1:] if not message.get("hidden", False)]
+
+
+def continuation_messages(db, thread, native_id, existing, source):
+    """Append only after proving T3's settled native turns belong to this source.
+
+    Native timestamps are receipt times, so use strong turn/item identities.
+    Never rewrite T3's messages, runs, tools, provider state or Codex storage.
+    """
+    def refuse(reason):
+        raise SyncError('Chat was continued inside T3; ' + reason + '; left unchanged.')
+
+    tid = thread['id']
+    lineage = thread.get('lineage') or {}
+    if (thread.get('providerInstanceId') != 'codex'
+            or thread.get('modelSelection', {}).get('instanceId') != 'codex'
+            or any(thread.get(k) for k in ('forkedFrom', 'delegatedFrom', 'handoff'))
+            or any(lineage.get(k) for k in ('parentThreadId', 'relationshipToParent', 'sideChat', 'workflowStep'))):
+        refuse('provider or lineage is not a shared root Codex chat')
+    providers = [json.loads(r[0]) for r in db.execute(
+        'SELECT payload_json FROM orchestration_v2_projection_provider_threads WHERE thread_id=?', (tid,))]
+    roots = [p for p in providers if p.get('ownerNodeId') is None]
+    if len(roots) != 1:
+        refuse('native provider ownership is ambiguous')
+    provider = roots[0]
+    ref = provider.get('nativeThreadRef') or {}
+    if (provider.get('id') != thread.get('activeProviderThreadId') or provider.get('appThreadId') != tid
+            or provider.get('driver') != 'codex' or provider.get('providerInstanceId') != 'codex'
+            or ref != dict(driver='codex', nativeId=native_id, strength='strong')
+            or provider.get('status') not in ('idle', 'not_loaded') or provider.get('forkedFrom')
+            or provider.get('pendingBackgroundTasks') or provider.get('handoffIds')):
+        refuse('native provider is busy, forked or points to another session')
+    run_values = [json.loads(row[0]) for row in db.execute(
+        'SELECT payload_json FROM orchestration_v2_projection_runs WHERE thread_id=?', (tid,))]
+    if any(not r.get('id') for r in run_values):
+        refuse('native run identities are missing')
+    runs = {r['id']: r for r in run_values}
+    if not runs or any(r.get('status') != 'completed' or r.get('providerThreadId') != provider['id']
+                       or r.get('providerInstanceId') != 'codex' for r in runs.values()):
+        refuse('native runs are unfinished or their ownership cannot be verified')
+    # Read the canonical events rather than relying on extra, unpinned projection tables.
+    attempts, turns = {}, {}
+    for row in db.execute("SELECT event_type,payload_json FROM orchestration_events WHERE stream_id=? "
+                          "AND event_type IN ('run-attempt.updated','provider-turn.updated') ORDER BY sequence", (tid,)):
+        value = json.loads(row[1])
+        (attempts if row[0] == 'run-attempt.updated' else turns)[value['id']] = value
+    run_turns = {rid: set() for rid in runs}
+    for turn in turns.values():
+        if turn.get('providerThreadId') != provider['id']:
+            continue  # Child-agent turns remain in T3; they are not root transcript messages.
+        attempt = attempts.get(turn.get('runAttemptId'), {})
+        ref = turn.get('nativeTurnRef') or {}
+        rid = attempt.get('runId')
+        if (rid not in runs or attempt.get('nativeThreadId') != native_id
+                or attempt.get('providerThreadId') != provider['id']
+                or turn.get('status') != 'completed' or ref.get('driver') != 'codex'
+                or ref.get('strength') != 'strong' or not ref.get('nativeId')):
+            refuse('native turn identity or completion cannot be verified')
+        run_turns[rid].add(ref['nativeId'])
+    if any(not ids for ids in run_turns.values()):
+        refuse('native turn identities are missing')
+    if len(set().union(*run_turns.values())) != sum(map(len, run_turns.values())):
+        refuse('multiple runs claim the same native turn')
+    items = [json.loads(row[0]) for row in db.execute(
+        'SELECT payload_json FROM orchestration_v2_projection_turn_items WHERE thread_id=?', (tid,))]
+    message_items = {}
+    for item in items:
+        if item.get('messageId'):
+            if item['messageId'] in message_items:
+                refuse('a message has ambiguous timeline ownership')
+            message_items[item['messageId']] = item
+    positions, cursor = {}, -1
+    native_positions, baseline_positions = [], []
+    by_key = {}
+    for index, value in enumerate(source):
+        by_key.setdefault(message_key(value), []).append(index)
+    for message in existing:
+        item = message_items.get(message['id'])
+        if not item or message.get('streaming'):
+            refuse('a message is streaming or has no timeline anchor')
+        rid = message.get('runId')
+        if rid and item.get('providerThreadId') != provider['id']:
+            if any(p.get('id') == item.get('providerThreadId') and p.get('ownerNodeId') for p in providers):
+                continue
+            refuse('a native message belongs to another provider')
+        candidates = []
+        keys = [message_key(message)]
+        prefix = "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]\n\n"
+        if rid and message['role'] == 'user' and message.get('creationSource') == 'mcp':
+            keys.append(('user', prefix + message['text'].strip()))
+        for index in sorted({i for key in keys for i in by_key.get(key, []) if i > cursor}):
+            value = source[index]
+            if value.get('hidden') or value['role'] != message['role']:
+                continue
+            text = value['text'].strip()
+            if rid:
+                if rid not in runs or value.get('turnId') not in run_turns[rid]:
+                    continue
+                if message['role'] == 'assistant':
+                    ref = item.get('nativeItemRef') or {}
+                    if (ref.get('driver') != 'codex' or ref.get('strength') != 'strong'
+                            or not ref.get('nativeId') or ref['nativeId'] != value.get('sourceId')):
+                        continue
+                elif message.get('creationSource') == 'mcp':
+                    if text.startswith(prefix):
+                        text = text[len(prefix):]
+            elif (message.get('nodeId') is not None
+                  or at_millisecond(message['createdAt']) != at_millisecond(value['createdAt'])):
+                continue
+            if text == message['text'].strip():
+                candidates.append(index)
+        if not candidates or (rid and len(candidates) != 1):
+            refuse('native message content/identity differs or the source was rewritten')
+        cursor = candidates[0]
+        positions[cursor] = item['ordinal']
+        (native_positions if rid else baseline_positions).append(cursor)
+    if not native_positions:
+        refuse('no native messages could be anchored')
+    # Preserve the intentionally omitted initial history. Fill later gaps too,
+    # e.g. a user resumed T3 before the previous Codex turn reached its UI.
+    baseline = max((i for i in baseline_positions if i < min(native_positions)), default=-1)
+    native_turn_ids = set().union(*run_turns.values())
+    missing = [i for i, value in enumerate(source) if i > baseline and i not in positions and not value.get('hidden')]
+    if any(source[i].get('turnId') in native_turn_ids for i in missing):
+        refuse('the source native turn and T3 messages are not an exact match')
+    occupied = {item['ordinal'] for item in items}
+    planned = {}
+    # Allocate before the next known message, preserving gaps between T3 runs.
+    # Refuse tightly packed/rewritten timelines instead of moving native items.
+    anchors = sorted(positions)
+    if any(positions[left] >= positions[right] for left, right in zip(anchors, anchors[1:])):
+        refuse('existing timeline order differs from the source')
+    groups = {}
+    for index in missing:
+        groups.setdefault(bisect.bisect_right(anchors, index), []).append(index)
+    for slot, indices in groups.items():
+        if slot == len(anchors):
+            start = max(occupied, default=0) + 1
+            planned.update((index, start + offset) for offset, index in enumerate(indices))
+            continue
+        ordinal = positions[anchors[slot]] - 1
+        previous = positions[anchors[slot-1]] if slot else -1
+        for index in reversed(indices):
+            while ordinal in occupied:
+                ordinal -= 1
+            if ordinal <= previous or ordinal < 0:
+                refuse('no safe timeline position is available')
+            planned[index] = ordinal
+            ordinal -= 1
+    return [dict(source[i], syncOrdinal=planned[i]) for i in missing]
 
 
 def current_messages(db, thread_id, checkpoint):
@@ -805,7 +967,8 @@ def build_plan(db_path: Path, codex_home: Path, cache_dir=None, writable_cache=F
         project_reports = []
         existing_ids = {row[0] for row in db.execute('SELECT thread_id FROM orchestration_v2_projection_threads')}
         threads = db.execute("SELECT thread_id,title,payload_json FROM orchestration_v2_projection_threads "
-                             "WHERE deleted_at IS NULL AND archived_at IS NULL AND thread_id LIKE 'import:%' "
+                             "WHERE deleted_at IS NULL AND archived_at IS NULL AND (thread_id LIKE 'import:%' "
+                             "OR json_extract(payload_json,'$.providerInstanceId')='codex') "
                              "ORDER BY json_extract(payload_json,'$.historyOrigin') IS NOT NULL,thread_id").fetchall()
         for row in threads:
             thread_id = row["thread_id"]
@@ -830,24 +993,40 @@ def build_plan(db_path: Path, codex_home: Path, cache_dir=None, writable_cache=F
                         raise SyncError('Removed project has a preserved T3 chat; updates are paused.')
                 if thread.get("modelSelection", {}).get("instanceId") != "codex" and not thread_id.startswith("import:codex:"):
                     continue
-                hydrate = thread.get('historyOrigin') is None
+                has_runs = db.execute("SELECT 1 FROM orchestration_v2_projection_runs WHERE thread_id=? LIMIT 1", (thread_id,)).fetchone() is not None
+                if not thread_id.startswith('import:'):
+                    if not has_runs:
+                        continue
+                    linked = db.execute('SELECT payload_json FROM orchestration_v2_projection_provider_threads WHERE provider_thread_id=? AND thread_id=?',
+                                        (thread.get('activeProviderThreadId'), thread_id)).fetchone()
+                    native_id = (json.loads(linked[0]).get('nativeThreadRef') or {}).get('nativeId') if linked else None
+                hydrate = thread.get('historyOrigin') is None and not has_runs
                 if hydrate:
                     verify_empty_import(db, thread, native_id)
-                elif thread.get("historyOrigin") != "v1_import":
+                elif thread.get("historyOrigin") != "v1_import" and not has_runs:
                     raise SyncError("Chat no longer has an imported-history baseline.")
-                if db.execute("SELECT 1 FROM orchestration_v2_projection_runs WHERE thread_id=? LIMIT 1", (thread_id,)).fetchone():
-                    raise SyncError("Chat was continued inside T3; automatic reconciliation is paused.")
                 # Include pending T3-native run events as well as materialized projections.
                 if db.execute("SELECT 1 FROM orchestration_events WHERE stream_id=? AND sequence>? "
                               "AND event_type IN ('run.created','run.updated','thread.deleted') LIMIT 1",
                               (thread_id, checkpoint)).fetchone():
                     raise SyncError("Chat has pending native activity; deferred.")
+                if has_runs and db.execute('SELECT 1 FROM orchestration_events WHERE stream_id=? AND sequence>? LIMIT 1',
+                                           (thread_id, checkpoint)).fetchone():
+                    raise SyncError('Native chat projections are not caught up; deferred.')
                 if native_id not in paths:
                     raise SyncError("Codex source session is unavailable.")
+                if has_runs and (not user_source(sources[native_id]) or sources[native_id].get('archived')):
+                    raise SyncError('Native Codex source is archived or is not a user chat; left unchanged.')
                 project = matching_project(sources[native_id], projects, roots)
                 if hydrate and (project is None or project['project_id'] != thread.get('projectId')):
                     raise SyncError('Empty chat no longer matches its active Codex project; left unchanged.')
                 moved = project is not None and thread.get('projectId') != project['project_id']
+                if has_runs:
+                    owner_project = next((p for p in projects if p['project_id'] == thread.get('projectId')), None)
+                    expected_cwd = thread.get('worktreePath') or (owner_project or {}).get('workspace_root')
+                    if not expected_cwd or normalize_project_path(expected_cwd) != normalize_project_path(sources[native_id].get('cwd')):
+                        raise SyncError('Chat was continued inside T3; source workspace differs; left unchanged.')
+                    moved = False  # Native workspace/provider settings always remain T3-owned.
                 if moved and (thread.get('worktreePath') or thread.get('branch')):
                     raise SyncError('Imported chat has T3 branch/worktree settings; project move is paused.')
                 records, guards = transcript_records(native_id, paths[native_id], paths,
@@ -871,10 +1050,13 @@ def build_plan(db_path: Path, codex_home: Path, cache_dir=None, writable_cache=F
                     reports.append(report)
                     continue
                 existing = current_messages(db, thread_id, checkpoint)
-                if any(message.get("runId") is not None or message.get("nodeId") is not None
-                       or message.get("streaming") for message in existing):
+                if has_runs:
+                    additions = continuation_messages(db, thread, native_id, existing, source)
+                elif any(message.get("runId") is not None or message.get("nodeId") is not None
+                         or message.get("streaming") for message in existing):
                     raise SyncError("Chat contains native or streaming activity; left unchanged.")
-                additions = appended_messages(existing, source)
+                else:
+                    additions = appended_messages(existing, source)
                 max_ordinal = db.execute("SELECT COALESCE(MAX(ordinal),0) FROM orchestration_v2_projection_turn_items "
                                          "WHERE thread_id=?", (thread_id,)).fetchone()[0]
                 max_ordinal = max(max_ordinal, db.execute(
@@ -894,7 +1076,7 @@ def build_plan(db_path: Path, codex_home: Path, cache_dir=None, writable_cache=F
             thread_id, thread, report = update['thread_id'], update['thread'], update['report']
             additions = update['additions'][:count]
             for index, message in enumerate(additions, update['ordinal'] + 1):
-                events.extend(event_pair(thread_id, message, index))
+                events.extend(event_pair(thread_id, message, message.get('syncOrdinal', index)))
             if additions or update['moved']:
                 thread['id'] = thread_id
                 thread['updatedAt'] = max(thread['updatedAt'], additions[-1]['createdAt'] if additions else
@@ -1076,7 +1258,7 @@ def run(config, apply=False, launch=False):
             report.update(status="error", error=str(exc))
             write_report(state_dir, report)
         if launch:
-            environment = dict(os.environ, T3CODE_HOME=str(home))
+            environment = dict(os.environ, T3CODE_HOME=str(home), CODEX_HOME=str(Path(config['codex_home']).resolve()))
             options = {'start_new_session': True, 'stdin': subprocess.DEVNULL,
                        'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL} if sys.platform in ('linux', 'darwin') else {}
             subprocess.Popen([str(exe)] + arguments, cwd=str(exe.parent), close_fds=True, env=environment, **options)

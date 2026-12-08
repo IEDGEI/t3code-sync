@@ -4,7 +4,9 @@ param(
     [switch]$PrepareOnly,
     [switch]$Disable,
     [switch]$SkipPairing,
-    [switch]$Background
+    [switch]$Background,
+    [switch]$NoLaunch,
+    [string]$ShortcutDir = [Environment]::GetFolderPath('Desktop')
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'shortcut.ps1')
@@ -19,7 +21,7 @@ if (-not $PythonExe -or -not (Test-Path -LiteralPath $PythonExe -PathType Leaf))
 $setup = Join-Path $PSScriptRoot 'live_setup.py'
 $liveConfig = Join-Path (Split-Path -Parent $ConfigPath) 'live-mode\config.json'
 $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'T3 Code Live Host.lnk'
-$desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'T3 Code (Live Sync).lnk'
+$desktop = Join-Path $ShortcutDir 'T3 Code (Live Sync).lnk'
 if ($Disable) {
     $result = & $PythonExe $setup revert --config $liveConfig
     if ($LASTEXITCODE -ne 0) { throw ($result -join "`n") }
@@ -51,10 +53,10 @@ if ($Background) {
     if ($current.Arguments.Contains($script)) { Remove-Item -LiteralPath $startup }
 }
 [T3Sync.Shortcuts]::Save($desktop, $pythonw, ('"' + $script + '" --open'), $folder, $config.t3_exe)
-if (-not $SkipPairing) {
+if (-not $NoLaunch -and -not $SkipPairing) {
     & $PythonExe $script --config $liveConfig --pair-desktop
     if ($LASTEXITCODE -ne 0) { throw 'Host started, but desktop pairing needs to be retried. See docs/LIVE-SYNC.md.' }
-} elseif (-not $Background) {
+} elseif (-not $NoLaunch -and -not $Background) {
     & $PythonExe $script --config $liveConfig --open
     if ($LASTEXITCODE -ne 0) { throw 'Could not open the desktop. See live-host-error.json.' }
 }
@@ -64,3 +66,4 @@ if ($Background) {
     Write-Output 'Live host enabled. Open T3 through the desktop shortcut to start it; closing the last T3 window stops it once T3 work finishes.'
 }
 Write-Output 'Connect the laptop to this same host using the same T3 Connect account. See docs/LIVE-SYNC.md.'
+Write-Output 'Completed Codex replies are checked on startup and every 5 minutes (300 seconds).'

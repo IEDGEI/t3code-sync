@@ -7,7 +7,9 @@ param(
     [string]$CodexHome,
     [string]$ShortcutDir,
     [switch]$SkipExistingShortcuts,
-    [switch]$Preview
+    [switch]$Preview,
+    [switch]$Offline,
+    [switch]$NoLaunch
 )
 $ErrorActionPreference = 'Stop'
 $sourceDir = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
@@ -134,8 +136,17 @@ if (-not $SkipExistingShortcuts) {
     }
 }
 $shortcutPaths = @($shortcutPaths | Sort-Object -Unique)
+if (-not $Offline) {
+    $preflightArgs = @((Join-Path $PSScriptRoot 'live_setup.py'), 'preflight', '--config', $existingConfig,
+        '--t3-home', $T3Home, '--t3-exe', $T3Exe, '--codex-home', $CodexHome)
+    if ($Preview) { $preflightArgs += '--preview' }
+    $checked = & $PythonExe @preflightArgs
+    if ($LASTEXITCODE -ne 0) { throw ($checked -join "`n") }
+} elseif ($config.live_host_config) {
+    throw 'Disable the existing live host with Disable-Live.cmd before choosing -Offline.'
+}
 if ($Preview) {
-    [ordered]@{ preview=$true; installDir=$InstallDir; python=$pythonwExe; node=$nodeVersion; shortcuts=$shortcutPaths; config=$config } | ConvertTo-Json -Depth 5
+    [ordered]@{ preview=$true; live=(-not $Offline); intervalSeconds=$(if ($Offline) { $null } else { 300 }); installDir=$InstallDir; python=$pythonwExe; node=$nodeVersion; shortcuts=$shortcutPaths; config=$config } | ConvertTo-Json -Depth 5
     exit 0
 }
 
@@ -175,4 +186,10 @@ foreach ($shortcutPath in $shortcutPaths) {
     $arguments = '"' + (Join-Path $InstallDir 'autosync.py') + '" --launch'
     [T3Sync.Shortcuts]::Save($shortcutPath, $pythonwExe, $arguments, $InstallDir, $T3Exe)
 }
-[ordered]@{ installed=$InstallDir; desktopShortcut=$desktopShortcut; shortcuts=$shortcutPaths; state=$stateDir; shortcutBackups=$backupDir } | ConvertTo-Json -Depth 4
+if (-not $Offline) {
+    $liveArgs = @{ ConfigPath=$existingConfig; PythonExe=$PythonExe; ShortcutDir=$ShortcutDir; NoLaunch=$NoLaunch }
+    if ($previousConfig -and $previousConfig.live_host_config) { $liveArgs.SkipPairing = $true }
+    & (Join-Path $PSScriptRoot 'live.ps1') @liveArgs
+    if ($LASTEXITCODE -ne 0) { throw 'Live setup did not finish. See the error above and retry Install.cmd after closing T3.' }
+}
+[ordered]@{ installed=$InstallDir; live=(-not $Offline); intervalSeconds=$(if ($Offline) { $null } else { 300 }); desktopShortcut=$desktopShortcut; shortcuts=$shortcutPaths; state=$stateDir; shortcutBackups=$backupDir } | ConvertTo-Json -Depth 4

@@ -10,6 +10,9 @@ sys.path.insert(0,str(repo/'src'))
 import autosync as a
 import live_runtime
 import live_host
+sys.path.insert(0,str(repo/'scripts'))
+import build_package
+import zipfile
 os.environ["T3CODE_TELEMETRY_ENABLED"]="false"
 root=repo/'.test-data'/('live-'+uuid.uuid4().hex[:8])
 home,codex,project,program=(root/p for p in ('t3','codex','project','program'))
@@ -68,9 +71,9 @@ def start():
     raise RuntimeError('Server startup timeout')
 def stop():
     global server, managed
-    if managed:
+    if managed and live_host.own_host(config):
         live_host.stop(config)
-        managed=False
+    managed=False
     if server is not None and server.poll() is None:
         subprocess.run(['taskkill','/PID',str(server.pid),'/T','/F'],capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
         server.wait(timeout=20)
@@ -151,7 +154,58 @@ try:
         assert db.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
     assert live_host.own_host(config)['serverPid']==pid
     assert transcript.read_text(encoding='utf-8')==original_text
-    print(json.dumps(dict(success=True,serverRestarted=False,clients=2,backgroundHost=True,importedMessages=12,archivedChats=2,archivedProjects=1,report=latest,root=str(root))))
+    stop()
+    # Exercise the distributed Install.cmd, including a live upgrade from a
+    # running 60-second host. No UI or actual user shortcut is opened/changed.
+    install_binary=binary
+    if live_host.desktop_pids(config):
+        app=root/'isolated-app'; app.mkdir()
+        for source in binary.parent.iterdir():
+            if source.is_file(): shutil.copyfile(source,app/('T3 Code Installer Test.exe' if source==binary else source.name))
+        (app/'resources').mkdir()
+        shutil.copyfile(binary.parent/'resources/server.asar',app/'resources/server.asar')
+        shutil.copytree(binary.parent/'resources/server.asar.unpacked',app/'resources/server.asar.unpacked')
+        install_binary=app/'T3 Code Installer Test.exe'
+    with zipfile.ZipFile(build_package.build()) as package:
+        package.extractall(root/'package')
+    package_root=root/'package'/build_package.FOLDER
+    install=root/'installed'; shortcuts=root/'shortcuts'; shortcuts.mkdir()
+    def install_package():
+        args=[str(package_root/'Install.cmd'),'-NoLaunch','-SkipExistingShortcuts',
+              '-T3Home',str(home),'-CodexHome',str(codex),'-T3Exe',str(install_binary),
+              '-PythonExe',sys.executable,'-NodeExe',shutil.which('node'),
+              '-InstallDir',str(install),'-ShortcutDir',str(shortcuts)]
+        command=subprocess.list2cmdline([os.environ.get('COMSPEC','cmd.exe'),'/d','/s','/c'])+' "'+subprocess.list2cmdline(args)+'"'
+        result=subprocess.run(command,input=b'\r\n',capture_output=True,timeout=120,creationflags=subprocess.CREATE_NO_WINDOW)
+        assert result.returncode==0,(result.stdout+result.stderr).decode(errors='replace')[-5000:]
+    install_package()
+    installed_path=install/'live-mode/config.json'
+    config=live_host.read_json(installed_path);managed=True
+    assert config['live_interval_seconds']==300 and config['live_host_lifetime']=='desktop'
+    first_host=live_host.own_host(config);assert first_host
+    assert live_host.read_json(install/'config.json')['live_host_config']==str(installed_path.resolve())
+    assert (shortcuts/'T3 Code (Live Sync).lnk').is_file()
+    stop()
+    config['live_interval_seconds']=60
+    live_host.write_json(installed_path,config)
+    subprocess.run([sys.executable,str(install/'live-mode/live_host.py'),'--config',str(installed_path),'--start'],
+                   check=True,capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
+    managed=True
+    old_host=live_host.own_host(config);assert old_host
+    install_package()
+    config=live_host.read_json(installed_path)
+    assert config['live_interval_seconds']==300
+    assert config['live_port']==first_host['port']
+    assert live_host.own_host(config)['serverPid']!=old_host['serverPid']
+    for name in ('autosync.py','transcripts.py','writer.cjs'):
+        assert (install/name).read_bytes()==(repo/'src'/name).read_bytes()
+    for name in ('autosync.py','transcripts.py','writer.cjs','live_worker.py','live_server.mjs','live_runtime.py','live_host.py'):
+        assert (install/'live-mode'/name).read_bytes()==(repo/'src'/name).read_bytes()
+    with a.readonly(database) as db:
+        assert db.execute('SELECT COUNT(*) FROM orchestration_v2_projection_messages').fetchone()[0]==12
+        assert db.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+    print(json.dumps(dict(success=True,serverRestarted=False,clients=2,backgroundHost=True,importedMessages=12,archivedChats=2,archivedProjects=1,
+        defaultInstallerLive=True,upgradeIntervalSeconds=300,pairingPortPreserved=True,report=latest,root=str(root))))
 finally:
     if subscriber is not None and subscriber.poll() is None: subscriber.terminate();subscriber.wait(timeout=10)
     stop();log.close()

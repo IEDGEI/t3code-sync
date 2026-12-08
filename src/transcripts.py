@@ -23,7 +23,7 @@ SPECIAL = re.compile(rb'["\\\x00-\x1f]')
 NUMBER = re.compile(rb'-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\Z')
 ROOT = {'type', 'timestamp', 'payload'}
 PAYLOAD = {'id', 'session_id', 'type', 'role', 'message', 'cwd', 'history_base',
-           'content', 'internal_chat_message_metadata_passthrough'}
+           'content', 'turn_id', 'internal_chat_message_metadata_passthrough'}
 
 
 def selected(path):
@@ -294,7 +294,7 @@ def scan(path, byte_limit=None, cache_dir=None, writable=False):
         offset = 0
         digest = hashlib.sha256()
         hit = False
-        if isinstance(cache, dict) and cache.get('version') == 1:
+        if isinstance(cache, dict) and cache.get('version') == 2:
             old = cache.get('guard', {})
             if (old.get('fileId') == file_id(stat) and isinstance(old.get('offset'), int)
                     and 0 <= old['offset'] <= size and isinstance(cache.get('records'), list)):
@@ -359,7 +359,7 @@ def scan(path, byte_limit=None, cache_dir=None, writable=False):
         temporary = cache_path.with_suffix('.tmp')
         with gzip.open(temporary, 'wt', encoding='utf-8', compresslevel=3) as target:
             encoded = json.dumps(records,ensure_ascii=False,separators=(',', ':')).encode('utf-8')
-            json.dump({'version':1, 'guard':guard, 'records':records,
+            json.dump({'version':2, 'guard':guard, 'records':records,
                        'recordsSha256':hashlib.sha256(encoded).hexdigest()},target,ensure_ascii=False,separators=(',', ':'))
         os.replace(temporary, cache_path)
     return records, guard, {'cacheHit':hit, 'parsedBytes':complete-offset,

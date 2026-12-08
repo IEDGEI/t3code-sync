@@ -1,5 +1,17 @@
 # Release verification
 
+## 1.6.0 Windows repeated handoffs (2026-12-08)
+
+`scripts/verify_codex_handoff.py` passed with actual Windows x64 T3 0.1.14, stable Codex 0.174.0 as its provider, desktop-bundled Codex 0.174.0-alpha.17, and isolated data. It repeated Codex → T3 → Codex three times, verified the same native ID and previous answers in the next turn's request context, checked idempotent updates, and published another Codex turn to two authenticated WebSocket clients without restarting them. It then created a new chat in T3, resumed its native Codex ID, and refreshed that same T3 chat without a duplicate import. The final databases contained two chats and 20 messages. All 10 replies were canned loopback Responses API events; no external model API was called.
+
+Regression coverage includes native identity/content divergence, busy/failed/interrupted runs, missing turn/item IDs, forks, workspace changes, pending projections, duplicate short replies in different turns, unfinished external tails, one-message batches, gap insertion and matching receipt-time differences. Snapshot guards now include native run state and timeline positions. The live test caught and verifies the fix for EventSink placing run-less imports in the pre-run range. Launchers pass the configured Codex home to the default provider.
+
+The local suite discovered 152 tests: 127 passed and 25 platform-specific tests were skipped. The separate original live acceptance also passed again with two clients, 12 imported messages, two archived chats, one archived project, database integrity and owned-host start/reuse/stop.
+
+The Windows release does not certify Mac/Linux live operation. It verifies provider/runtime persistence and actual T3 subscriptions, not Codex desktop GUI refresh, automatic Codex sidebar project assignment for T3-created chats, or a second physical device. Failed/interrupted or ambiguous native histories remain protected; this is sequential continuation with writer-lock release, not concurrent merging.
+
+The distributed Windows ZIP was additionally installed into isolated folders using `Install.cmd -NoLaunch` without opting into Live mode: setup automatically started a 300-second desktop-lifetime host. The test restarted that installation at 60 seconds, reran the same installer while its idle host was running, and verified a new host PID, the same pairing port, 300 seconds, retained messages, database integrity, and matching installed program files. `-NoLaunch` suppresses GUI/pairing only for the headless test. The normal installer opens the desktop/pairing screen. The legacy offline installer remains covered explicitly with `-Offline`; the default rejects the old schema before writing.
+
 ## 1.5.1 Windows desktop lifetime and five-minute checks
 
 Local validation on 2026-12-08 (KST), Windows Python 3.9 / Node 24.15: **136 discovered tests, 111 passed, 25 other-platform skips**. New coverage verifies native visible/minimized windows, a hidden process being excluded, multiple windows, last-window shutdown, reopening during a deferred stop, active T3 runs delaying shutdown, unavailable window inventory, startup grace, transient runtime-file sharing locks, and preparation preserving the existing pairing port while selecting a 300-second desktop lifetime configuration without activation.

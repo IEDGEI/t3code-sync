@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import socket
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
@@ -14,6 +15,39 @@ import live_runtime
 
 FILES = ('autosync.py', 'transcripts.py', 'writer.cjs', 'live_worker.py',
          'live_server.mjs', 'live_runtime.py', 'live_host.py')
+
+
+def preflight(config_path, t3_home, t3_exe, codex_home, preview=False):
+    """Validate before installer writes; stop only its idle, recognized old host."""
+    prospective = dict(t3_home=str(t3_home), t3_exe=str(t3_exe))
+    with a.readonly(Path(t3_home) / 'userdata/statev2.sqlite') as db:
+        if a.verify_schema(db)['migration'] != 130:
+            raise a.SyncError('Default live installation requires T3 0.1.14. Use -Offline for launch-only sync.')
+    live_runtime.read_module(Path(t3_exe).parent / 'resources/server.asar')
+    primary = host.read_json(config_path, {})
+    expected = config_path.parent / 'live-mode/config.json'
+    if primary.get('live_host_config') and Path(primary['live_host_config']).resolve() != expected.resolve():
+        raise a.SyncError('This install points to a different live host. Use its original install directory.')
+    previous = host.read_json(expected, {})
+    if previous and any(Path(previous.get(k, '')).resolve() != Path(value).resolve() for k, value in
+                        (('t3_home', t3_home), ('t3_exe', t3_exe), ('codex_home', codex_home))):
+        raise a.SyncError('Existing live data paths differ. Reuse the original installation paths.')
+    owned = host.own_host(previous) if previous else None
+    if not preview:
+        if host.desktop_pids(prospective):
+            raise a.SyncError('Finish T3 work and fully close the PC T3 windows, then run Install.cmd again.')
+        if owned:
+            if host.busy(previous):
+                raise a.SyncError('T3 has active work. Finish it before upgrading.')
+            host.stop(previous)
+            deadline = time.monotonic() + 15
+            while host.alive(owned['hostPid']) and time.monotonic() < deadline:
+                time.sleep(.1)
+            if host.alive(owned['hostPid']):
+                raise a.SyncError('The previous host has not exited; installation is deferred.')
+        if a.t3_running(Path(t3_home), Path(t3_exe)):
+            raise a.SyncError('Fully close the T3 server before installing live sync.')
+    return dict(live=True, intervalSeconds=300, managedUpgrade=bool(owned))
 
 
 def prepare(config_path, lifetime='desktop'):
@@ -68,7 +102,8 @@ def activate(config_path):
         raise
     primary = host.read_json(original)
     primary['live_host_config'] = str(config_path.resolve())
-    shutil.copyfile(ROOT / 'src/autosync.py', original.parent / 'autosync.py')
+    for name in ('autosync.py', 'transcripts.py', 'writer.cjs'):
+        shutil.copyfile(ROOT / 'src' / name, original.parent / name)
     host.write_json(original, primary)
 
 
@@ -93,21 +128,29 @@ def revert(config_path):
     restore_settings(config, backup)
     original = Path(config['live_original_config'])
     shutil.copyfile(backup / 'original-config.json', original)
-    shutil.copyfile(backup / 'autosync.py', original.parent / 'autosync.py')
+    # Keep the current planner/parser/writer together; an old planner cannot
+    # use a newer writer's snapshot format after disabling live mode.
+    for name in ('autosync.py', 'transcripts.py', 'writer.cjs'):
+        shutil.copyfile(ROOT / 'src' / name, original.parent / name)
     config['live_sync'] = False
     host.write_json(config_path, config)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('prepare', 'activate', 'revert'))
+    parser.add_argument('action', choices=('preflight', 'prepare', 'activate', 'revert'))
     parser.add_argument('--config', type=Path, required=True)
     parser.add_argument('--lifetime', choices=('desktop', 'background'), default='desktop')
+    parser.add_argument('--t3-home', type=Path)
+    parser.add_argument('--t3-exe', type=Path)
+    parser.add_argument('--codex-home', type=Path)
+    parser.add_argument('--preview', action='store_true')
     args = parser.parse_args()
     try:
         if sys.platform != 'win32':
             raise a.SyncError('Live setup currently supports Windows only.')
-        result = (prepare(args.config.resolve(), args.lifetime) if args.action == 'prepare'
+        result = (preflight(args.config.resolve(), args.t3_home, args.t3_exe, args.codex_home, args.preview)
+                  if args.action == 'preflight' else prepare(args.config.resolve(), args.lifetime) if args.action == 'prepare'
                   else globals()[args.action](args.config.resolve()))
         print(json.dumps({'ok': True, 'config': str(result or args.config)}))
     except Exception as exc:

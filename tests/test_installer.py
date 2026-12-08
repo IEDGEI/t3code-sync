@@ -57,13 +57,15 @@ class InstallerTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def call(self, *extra, use_cmd=False, skip_existing=True):
+    def call(self, *extra, use_cmd=False, skip_existing=True, offline=True):
         # Windows PowerShell 5.1 is what Install.cmd uses on a normal laptop.
         arguments = ['-T3Home', str(self.home), '-CodexHome', str(self.codex),
             '-InstallDir', str(self.install), '-ShortcutDir', str(self.shortcuts),
             '-PythonExe', sys.executable, '-NodeExe', shutil.which('node.exe')] + list(extra)
         if skip_existing:
             arguments.append('-SkipExistingShortcuts')
+        if offline:
+            arguments.append('-Offline')
         if use_cmd:
             # CMD /S /C needs an outer quote pair around the quoted script path.
             command = subprocess.list2cmdline([os.environ.get('COMSPEC', 'cmd.exe'), '/d', '/s', '/c'])
@@ -174,6 +176,15 @@ class InstallerTests(unittest.TestCase):
         result=self.call(use_cmd=True)
         self.assertNotEqual(result.returncode,0)
         self.assertIn(b'Unsupported T3 database',result.stderr)
+        self.assertFalse(self.install.exists())
+        self.assertEqual(list(self.shortcuts.iterdir()),[])
+        self.assertEqual(before,self.db.read_bytes())
+
+    def test_default_live_mode_rejects_legacy_schema_before_writes(self):
+        before=self.db.read_bytes()
+        result=self.call(offline=False)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn(b'Default live installation requires T3 0.1.14',result.stderr)
         self.assertFalse(self.install.exists())
         self.assertEqual(list(self.shortcuts.iterdir()),[])
         self.assertEqual(before,self.db.read_bytes())

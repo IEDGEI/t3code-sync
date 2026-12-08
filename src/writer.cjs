@@ -30,6 +30,8 @@ function snapshotToken() {
     'SELECT project_id,title,workspace_root,deleted_at,archived_at FROM projection_projects ORDER BY project_id',
     'SELECT provider_thread_id,payload_json FROM orchestration_v2_projection_provider_threads ORDER BY provider_thread_id',
     'SELECT thread_id,runtime_payload_json FROM provider_session_runtime ORDER BY thread_id',
+    'SELECT run_id,status,payload_json FROM orchestration_v2_projection_runs ORDER BY run_id',
+    'SELECT thread_id,turn_item_id,ordinal FROM orchestration_v2_turn_item_positions ORDER BY thread_id,turn_item_id',
   ]) for (const row of rows(query)) digest.update(JSON.stringify(row) + '\n');
   return digest.digest('hex');
 }

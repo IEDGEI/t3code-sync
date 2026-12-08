@@ -73,3 +73,10 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python scripts/verify_live_t3.py "$desktop/T3 Code (Beta).exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $codexRoot = Join-Path $env:RUNNER_TEMP 'codex-handoff'
+          npm install --prefix $codexRoot --ignore-scripts --no-audit --no-fund '@openai/codex@0.174.0'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $codex = Get-ChildItem -LiteralPath $codexRoot -Recurse -Filter codex.exe | Select-Object -First 1
+          if (-not $codex) { throw 'Pinned Codex runtime missing' }
+          python scripts/verify_codex_handoff.py "$desktop/T3 Code (Beta).exe" $codex.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

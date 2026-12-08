@@ -21,6 +21,13 @@ a = fixtures.a
 
 
 class DesktopLifetimeTests(unittest.TestCase):
+    def test_default_provider_uses_the_configured_codex_home(self):
+        with tempfile.TemporaryDirectory() as root:
+            config=dict(t3_home=root,codex_home=str(Path(root)/'separate-codex'),live_port=1234)
+            with patch.dict(os.environ,{'CODEX_HOME':'unrelated-home'}):
+                env=live_host.environment(config,Path(root)/'config.json')
+            self.assertEqual(env['CODEX_HOME'],str(Path(config['codex_home']).resolve()))
+
     def test_runtime_file_retries_a_short_windows_sharing_lock(self):
         with patch.object(Path, 'read_text', side_effect=[PermissionError('sharing lock'), '{"pid":123}']), \
              patch.object(live_host.time, 'sleep'):

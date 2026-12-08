@@ -56,6 +56,9 @@ def environment(config, config_path):
                T3CODE_PORT=str(config['live_port']), T3CODE_HOST='127.0.0.1', T3CODE_LAN='false', T3CODE_NO_BROWSER='1',
                T3CODE_SYNC_LIVE_MODULE=Path(__file__).with_name('live_server.mjs').as_uri(),
                T3CODE_SYNC_LIVE_CONFIG=str(config_path.resolve()))
+    # The default native Codex provider must resume from the same history we import.
+    # Explicit per-provider home settings in T3 still take precedence.
+    env['CODEX_HOME'] = str(Path(config['codex_home']).resolve())
     # Access from other devices uses the existing authenticated T3 Connect
     # configuration. This installer opens no firewall or public listener.
     env.pop('T3CODE_DESKTOP_WS_URL', None)

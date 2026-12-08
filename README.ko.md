@@ -1,183 +1,80 @@
 # t3code-sync — T3 Codex 자동 갱신
 
-**1.5.1 Windows 미리보기에서는 PC T3 창과 자동 갱신 서버가 함께 시작·종료됩니다.** `Install.cmd` 설치 후 T3를 한 번 완전히 종료하고 `Enable-Live.cmd`를 실행하세요. 서버 시작 시와 이후 **5분(300초) 간격**으로 완료된 Codex 답변을 확인해, 같은 PC 환경에 연결된 여러 T3에 반영합니다. 큰 기록은 처리 시간이 추가됩니다. 각 기기에서 같은 T3 Connect 계정과 PC 환경을 선택하세요. **Live mode는 Windows x64 T3 0.1.14만 지원합니다.** [설정·업데이트·복구 안내](docs/LIVE-SYNC.md).
+**v1.6.0 Windows 미리보기: Codex와 T3에서 같은 대화를 계속 번갈아 이어갑니다.** 이제 `Install.cmd`가 Live mode를 자동으로 켜고 **시작 시 한 번, 이후 5분(300초) 간격**으로 완료된 Codex 답변을 확인합니다. 기존 30초·1분 Live 설치도 업그레이드하면 300초로 적용됩니다.
 
-아래 설명은 기본 **실행 전 갱신** 방식입니다. `Install.cmd`만 실행하면 Live mode는 켜지지 않습니다.
+[Windows 다운로드](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.6.0-preview) · [상세 설정과 이어쓰기](docs/LIVE-SYNC.md) · [검증 범위](docs/VERIFICATION.md) · [English](README.md)
 
-바탕화면의 **T3 Code (Live Sync)** 또는 연결된 **Auto Sync**로 PC T3를 켜 두고 절전을 해제하세요. 마지막 PC T3 창을 닫으면 서버와 원격 연결도 종료됩니다. T3 자체 작업이 진행 중이면 완료 후 종료하며, 최소화하면 계속 동작합니다. **T3에서 직접 진행하는 대화는 5분을 기다리지 않고 바로 표시됩니다.** 창과 무관하게 유지되는 서버는 `-Background` 옵션으로 선택할 수 있습니다. 기존 1.5.0 Live mode 사용자는 [업데이트 순서](docs/LIVE-SYNC.md#install-and-connect)를 따라야 하며, `Install.cmd`만으로 실행 중인 Live 서버가 교체되지는 않습니다.
+## Windows 설치·업데이트
 
-**1.4.0은 Codex에서 삭제한 프로젝트·대화를 T3에서도 자동 보관하고, 다른 대화의 밀린 기록 때문에 새 답변 갱신이 뒤로 밀리는 문제를 보완합니다.** 검증된 **0.1.9 / 마이그레이션 81**, **0.1.14 / 마이그레이션 130** DB 구조를 지원하며, 다른 구조에서는 쓰기를 차단합니다. T3 업데이트 후 갱신이 멈췄다면 새 Windows ZIP을 내려받아 `Install.cmd`를 다시 실행하세요. 설치·데이터 경로를 직접 지정했다면 기존 경로를 다시 지정하세요. 이후 Codex의 최종 답변이 끝나면 T3를 완전히 종료하고 **T3 Code (Auto Sync)**로 실행합니다.
+**Windows x64 T3 0.1.14**, Python 3.9 이상(`pythonw.exe` 포함), Node.js **24.15 이상 권장**, 로컬 Codex 기록이 필요합니다. 먼저 T3를 한 번 열어 대상 프로젝트를 추가하세요. 설치기는 정확한 서버 파일과 DB 구조를 검사하며, 다른 버전에서는 설치 전에 중단합니다. 의존 프로그램을 대신 내려받지는 않습니다.
 
-T3에서 새로 진행한 활동이 없고 Codex 원본·프로젝트가 일치하는 빈 대화는 완료된 본문을 가져옵니다. 기존 제목·연결·승인 설정을 유지합니다. 처음 가져올 때는 첫 메시지와 최근 기록을 합쳐 최대 200개를 표시하고, 이전 메시지가 더 있으면 생략 안내를 넣습니다. Codex 원본은 변경하지 않습니다.
+1. T3 작업을 끝내고 **PC T3 창을 완전히 닫습니다.**
+2. **T3-Codex-AutoSync-Windows.zip**을 내려받아 압축을 풀고 **Install.cmd**를 실행합니다.
+3. **Live mode와 5분 간격이 자동 적용**됩니다. 바탕화면에 **T3 Code (Live Sync)**와 **T3 Code (Auto Sync)** 바로가기가 생성됩니다. 기본 설치에서는 `Enable-Live.cmd`를 따로 실행할 필요가 없습니다.
+4. 새 설치는 공식 로컬 연결 화면을 완료합니다. 원격 T3는 **Settings → Sharing & access → T3 Connect**에서 같은 계정으로 로그인하고 **같은 PC 환경**을 선택합니다.
 
-한 번 실행할 때의 500개 한도를 갱신할 기존 대화들에 나누고, 남는 몫은 다시 배정합니다. 대량 기록 하나가 다른 기존 대화의 새 답변을 계속 밀어내지 않도록 했습니다. **갱신 시점은 T3 실행 직전**입니다. Codex 답변이 끝나면 T3를 완전히 종료하고 Auto Sync로 재실행하세요.
-
-공개된 Linux·macOS 패키지는 1.3.0이며 T3 0.1.9에서 검증되었습니다. 이번 최신 T3 실환경 검증은 Windows 대상입니다. [검증 범위](docs/VERIFICATION.md)를 확인하세요. T3 Tools 및 OpenAI와 무관한 독립 커뮤니티 도구입니다.
-
-[Windows 다운로드](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.5.1-preview) · [Linux / macOS 다운로드](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview) · [Linux 상세 안내](docs/LINUX.md) · [macOS 상세 안내](docs/MACOS.md) · [English](README.md) · [복구 및 제거](docs/RECOVERY.md)
-
-## Windows 설치
-
-### 삭제한 항목이 T3에 남았던 이유와 변경점
-
-기존 버전은 대화 추가·본문 갱신만 처리해 Codex에서 삭제해도 T3의 복사본이 남았습니다. 1.4.0부터 원본 DB와 연결 관계를 확인한 뒤 삭제·보관된 Codex 대화를 T3에서도 보관합니다. 삭제한 Codex 프로젝트는 남은 대화를 먼저 확인한 뒤 보관합니다. 일반 목록에서 숨기며, 본문이나 Codex 원본을 영구 삭제하지 않습니다.
-
-T3에서 이어서 작업한 대화는 보존합니다. 이런 대화나 T3 자체 대화가 남아 있으면 프로젝트도 보존합니다. 다른 Codex 프로젝트로 옮긴 대화는 삭제로 보지 않습니다. 원본 파일을 읽을 수 없거나 다른 Codex DB로 바뀐 경우에는 삭제로 추정하지 않습니다. 첫 실행에서 원본 연결을 확인할 수 없으면 기준 상태만 저장합니다.
-
-기본 방식의 자동 보관은 **T3 실행 직전**에 반영합니다. Codex 답변이 완료되면 **T3 완전 종료 → T3 Code (Auto Sync) 실행** 순서로 사용하세요. 선택 기능인 [Live mode](docs/LIVE-SYNC.md)를 활성화하면 백그라운드 서버 실행 중에도 반영됩니다. 한 대화의 밀린 기록이 500개 처리 한도를 독점하던 문제도 함께 수정했습니다.
-
-자동 보관을 끄려면 설치 폴더의 `config.json`에 `"auto_archive": false`를 추가합니다. 재설치 시 이 설정을 유지합니다. 이미 보관된 항목은 자동으로 다시 표시하지 않습니다. [보관 복구 방법](docs/RECOVERY.md#automatic-archiving)을 참고하세요.
-
-### 설치 순서
-
-1. Python 3.9 이상과 Node.js 22.13 이상을 설치하고, T3와 Codex를 한 번 실행합니다.
-2. T3에 대상 프로젝트를 추가합니다. 같은 프로젝트에 속한 누락 대화는 자동으로 가져옵니다.
-3. [설치 ZIP](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.5.1-preview)의 압축을 풀고 `Install.cmd`를 실행합니다. **바탕화면에 T3 Code (Auto Sync) 바로가기가 자동 생성됩니다. 직접 만들 필요가 없습니다.**
-4. **Codex의 최종 답변이 완료된 뒤**, T3를 완전히 종료하고 바탕화면의 **T3 Code (Auto Sync)**로 다시 실행합니다.
-
-설치 프로그램은 T3·Python·Node.js 위치와 T3 데이터 호환성을 확인합니다. 런타임을 자동으로 다운로드하지 않습니다.
-**검증한 Node.js 24.15 이상을 사용하세요.** 버전 번호뿐 아니라 SQLite FTS5 기능도 필요합니다. 기본 Node 22.13 배포본은 FTS5가 없어 설치 시 차단됩니다.
-설치 패키지는 프로그램만 포함하며, 컴퓨터 사이의 대화나 파일을 전송하지 않습니다.
-
-## Linux 설치
-
-Python 3.9 이상, Node.js 22.13 이상을 준비하고 T3에서 대상 프로젝트를 추가합니다. 로컬 Codex 기록도 있어야 합니다. 릴리스에서 **T3-Codex-AutoSync-Linux.tar.gz**를 내려받아 압축을 푼 뒤 실행하세요.
-
-```sh
-cd T3-Codex-AutoSync-Linux
-sh Install.sh --t3-exe /실제/경로/T3.AppImage --preview
-sh Install.sh --t3-exe /실제/경로/T3.AppImage
-```
-
-실제 AppImage, 압축 해제한 앱 실행 파일 또는 독립 `t3` 바이너리 경로를 지정합니다. `sudo` 없이 일반 사용자로 설치하세요. 앱 메뉴에 **T3 Code (Auto Sync)** 항목이 생성됩니다. `--desktop-dir "$HOME/Desktop"`을 추가하면 지정한 바탕화면 폴더에도 실행 파일을 만듭니다. 원래 아이콘은 변경하지 않습니다.
-
-Codex의 최종 답변이 끝나면 T3와 백그라운드 서버를 종료하고 새 실행 항목을 사용합니다. 기본 설치 폴더는 `~/.t3/tools/codex-autosync`, 결과·백업은 `~/.t3/codex-autosync`입니다. Linux에서는 `/work/App`과 `/work/app`을 서로 다른 프로젝트로 구분합니다.
-
-업데이트는 같은 옵션으로 `Install.sh`를 다시 실행합니다. 제거는 압축을 푼 폴더에서 `sh Install.sh --uninstall`로 진행하며, 사용자 지정 설치에는 `--install-dir`도 지정합니다. 대화와 백업은 유지됩니다. 세부 옵션과 검증 한계는 [Linux 안내](docs/LINUX.md)에 있습니다.
-
-## macOS 설치
-
-Python 3.9 이상과 **Node.js 24.15 이상**을 준비하고 T3를 한 번 실행해 대상 프로젝트를 추가합니다. **T3-Codex-AutoSync-macOS.zip**의 압축을 풀고 터미널에서 실행하세요. 앱 이름은 실제 설치된 이름으로 바꿉니다.
-
-```sh
-cd /압축을/푼/T3-Codex-AutoSync-macOS
-sh Install.command --t3-app '/Applications/T3 Code (Beta).app' --preview
-sh Install.command --t3-app '/Applications/T3 Code (Beta).app'
-```
-
-`~/Applications`에 **T3 Code (Auto Sync).app**과 바탕화면 링크가 자동 생성됩니다. **Codex 최종 답변 완료 → T3와 백그라운드 서버까지 완전히 종료(⌘Q) → 새 Auto Sync 앱 실행** 순서로 사용하세요. 창만 닫으면 T3가 남아 있을 수 있습니다. 기존 T3 앱과 Dock 아이콘은 변경하지 않습니다.
-
-원하는 위치에 설치하려면 `--install-dir "$HOME/Tools/t3code-sync"`를 추가합니다. 업데이트할 때도 같은 옵션으로 설치기를 다시 실행하세요. 설치 후 압축을 푼 폴더는 삭제해도 되며 설치된 프로그램 폴더는 유지해야 합니다. [macOS 상세 안내](docs/MACOS.md)에 사용자 지정 경로·제거·직접 확인 절차를 정리했습니다. 생성한 앱은 로컬 임시 서명이며 Apple 공증은 받지 않았습니다.
-
-## 사용
-
-**Codex 최종 답변 완료 → T3 완전 종료 → T3 Code (Auto Sync)로 재실행** 순서로 사용하세요.
-
-1. Codex에서 작업과 최종 답변이 끝날 때까지 기다립니다.
-2. T3 앱과 백그라운드 T3 서버를 완전히 종료합니다.
-3. 바탕화면의 **T3 Code (Auto Sync)**로 다시 실행합니다. 앱을 열기 직전에 완료된 대화 기록을 반영합니다.
-
-아직 진행 중인 턴의 사용자 메시지와 중간 진행 답변은 완료될 때까지 보류합니다. Codex 답변이 끝난 뒤 T3를 종료하고 다시 여는 시점에 반영됩니다.
-T3가 실행 중이면 기존 창을 열고 갱신을 다음 실행으로 미룹니다. 백그라운드 T3 서버도 종료되어 있어야 합니다.
-
-| 실행 방법 | 자동 갱신 |
-| --- | --- |
-| 전용 T3 Code (Auto Sync) 바로가기 | T3가 완전히 종료돼 있을 때 실행 |
-| 설치 프로그램이 연결한 기존 바탕화면·앱 폴더 아이콘 | 같은 조건에서 실행 |
-| 원래 T3 실행 파일, 변경되지 않은 시작 메뉴·작업표시줄 아이콘 | 갱신기를 거치지 않음 |
-
-Windows 설치 프로그램은 기본적으로 감지한 T3 실행 파일을 직접 가리키고 추가 인자가 없는 기존 바탕화면·앱 폴더 바로가기도 자동 갱신에 연결합니다. 원래 바로가기는 백업합니다.
-추가 인자가 있는 바로가기는 유지하며, 시작 메뉴·작업표시줄 아이콘은 변경하지 않습니다. **어떤 아이콘인지 확실하지 않으면 전용 바로가기를 사용하세요.**
-`-SkipExistingShortcuts` 옵션을 쓰면 기존 아이콘은 유지하고 전용 바로가기만 생성합니다.
-
-기존 설치된 Python 3.9 이상과 Node.js 22.13 이상의 기본 SQLite 기능을 사용합니다. 네트워크 요청이나 추가 패키지 설치는 없습니다.
-
-## 기존 설치 업데이트·복구
-
-Windows는 새 ZIP의 **Install.cmd를 다시 실행**, Linux는 새 tar.gz의 **Install.sh**, macOS는 새 ZIP의 **Install.command를 같은 옵션으로 다시 실행**하면 설치된 갱신기와 실행 항목을 갱신합니다.
-**ZIP 다운로드나 GitHub 소스 갱신만으로 이미 설치한 프로그램이 바뀌지는 않습니다.**
-
-대화가 갱신되지 않으면 **먼저 Codex의 최종 답변이 완료됐는지 확인**하고, T3를 완전히 종료한 뒤 전용 바로가기로 다시 실행하세요. 이후 `%USERPROFILE%\.t3\codex-autosync\last-sync.json`을 확인합니다. 사용자 지정 데이터 폴더를 쓴다면 해당 폴더의 상태 파일을 확인합니다.
-
-- `messages`: 이번에 추가한 메시지 수
-- 대화별 `remainingMessages`: 실행 한도 때문에 다음 동기화로 남은 추가 메시지 수
-- `deferred_t3_running`: T3가 실행 중이어서 갱신을 미룬 상태
-- 대화별 `skipped`: 원본 기록 없음, 기록 불일치 등 건너뛴 이유
-
-새 대화는 Codex의 현재 소속 폴더가 기존 T3 프로젝트 하나와 일치하면 자동으로 가져옵니다. 완전히 새로운 프로젝트는 먼저 T3에 추가하세요.
-
-## 갱신 범위
-
-- 기존 T3 프로젝트에 빠진 Codex 대화를 가져오고, 완료되거나 중단된 턴의 사용자·답변 메시지를 추가합니다.
-- Codex의 현재 프로젝트 정보를 사용합니다. 원본에 옛 폴더가 남아 있어도 현재 소속으로 연결하며, 조건을 만족하는 기존 가져오기 대화의 프로젝트 연결도 수정합니다.
-- Codex의 원본 데이터는 읽기 전용으로 접근합니다.
-- Codex 내부 설정, AGENTS 지침, 도구 출력 등은 새 메시지로 추가하지 않습니다.
-- 새로운 T3 프로젝트 생성은 Welcome 화면에서 수동으로 진행합니다. 보관된 Codex 대화, 하위 에이전트·Guardian 대화, 삭제한 T3 대화는 자동으로 추가하지 않습니다.
-- T3에서 이어 쓴 대화, 원본이 달라진 대화, 원본이 없거나 압축된 대화는 건너뛰고 이유를 로그에 기록합니다.
-- 기존 가져오기에서 빠진 과거 메시지를 복구하거나 이미지·도구 실행 내역을 복제하는 도구는 아닙니다.
-- 한 번에 최대 500개 메시지를 추가합니다. 남은 메시지는 다음 실행 시 처리합니다.
-- T3의 버전/DB 구조가 지원 범위를 벗어나면 기록을 수정하지 않습니다.
-
-처음 가져올 때는 **첫 메시지와 최근 기록을 합쳐 최대 200개**를 보관합니다. 생략한 과거 메시지가 있으면 대화 안에 안내를 표시하며, 원본은 그대로 유지합니다. 이후의 새 메시지는 다음 실행부터 이어서 반영합니다.
-T3에서 실행한 작업이 있거나 브랜치·worktree 설정을 붙인 대화는 자동으로 프로젝트를 옮기지 않습니다. 프로젝트가 여러 개 일치하거나 다른 T3 대화가 이미 같은 원본을 소유한 경우도 건너뜁니다.
-
-## 대용량 기록 처리
-
-원본 파일의 512MiB 제한을 없애고 작은 조각으로 읽으면서 필요한 텍스트만 추출합니다. 이미지 데이터와 도구 출력은 저장하지 않습니다.
-선택한 문자열은 16MiB, 선택 기록·구조는 64MiB 예산으로 제한하며, 초과하면 해당 대화를 건너뛰고 이유를 기록합니다.
-
-첫 처리 후 압축 캐시에 필요한 기록과 읽은 위치를 저장합니다. 다음 실행에서는 새로 완성된 기록만 해석합니다. **기존 부분이 수정되지 않았는지 SHA-256으로 검증할 때는 앞부분의 바이트를 다시 읽습니다.**
-파일 교체·축소·과거 내용 변경 또는 캐시 손상을 발견하면 처음부터 다시 처리합니다. 아직 작성 중인 마지막 줄은 다음 실행에서 다시 읽습니다. `--preview`는 기존 캐시를 읽을 수 있지만 변경하거나 새로 만들지 않습니다.
-
-## 저장과 복구
-
-설치 경로: `%USERPROFILE%\.t3\tools\codex-autosync`
-
-실행 기록과 백업: `%USERPROFILE%\.t3\codex-autosync`
-
-- `last-sync.json`: 최근 결과, 대화별 추가 메시지 수, 건너뛴 이유
-- `sync.log`: 실행 결과 기록. 대화 본문은 기록하지 않습니다.
-- `backups\statev2-before-sync-*.sqlite`: 매 변경 전 무결성을 확인한 전체 DB 백업
-- `shortcut-backups`: 변경 전 바로가기
-- `source-cache`: 선택한 대화 텍스트와 읽기 위치를 보관하는 압축 캐시. 원본 전체를 복사하지 않습니다.
-
-프로그램은 정규 이벤트, 화면용 projection, 검색 인덱스, 타임라인 순서와 체크포인트를 하나의 트랜잭션으로 반영합니다.
-트랜잭션 중 T3가 켜지거나 원본 기록이 변경되면 쓰기를 취소합니다.
-
-복구가 필요하면 T3를 완전히 종료한 뒤 현재 `userdata` 폴더를 별도로 보관하고,
-백업 DB를 `%USERPROFILE%\.t3\userdata\statev2.sqlite`로 복원합니다.
-기존 WAL/SHM이 있다면 함께 별도 보관해야 합니다. 실행 중인 DB에 백업을 덮어쓰지 마세요.
-
-자동 갱신을 끄려면 원래 T3 실행 파일로 실행하거나 `shortcut-backups`의 기존 바로가기를 복원하세요.
-
-## 개발과 진단
+기존 Live 설치도 같은 순서입니다. 설치기가 자신이 관리하는 대기 중 서버를 종료하고 새 코드와 300초 설정으로 다시 시작합니다. 연결 포트와 데이터 경로는 유지합니다. 진행 중인 T3 작업이나 열린 PC 창이 있으면 설치를 보류합니다. 사용자 지정 경로는 예전과 같은 값으로 지정하세요. ZIP을 내려받기만 해서는 설치본이 바뀌지 않습니다.
 
 ```powershell
-python "$env:USERPROFILE\.t3\tools\codex-autosync\autosync.py" --preview
-python "$env:USERPROFILE\.t3\tools\codex-autosync\autosync.py" --apply
-python "$env:USERPROFILE\.t3\tools\codex-autosync\autosync.py" --launch
+.\Install.cmd -InstallDir 'D:\Tools\t3-sync' -T3Exe 'D:\Apps\T3 Code (Beta).exe'
 ```
 
-저장소 루트에서 개발 검증 및 설치:
+PC는 켜져 있고 절전 상태가 아니어야 합니다. PC T3를 최소화하면 서버가 유지되고, 마지막 창을 닫으면 짧은 대기와 작업 완료 후 서버·원격 연결이 종료됩니다. 다시 전용 바로가기로 실행하세요. 기본 설치는 T3 실행 파일을 직접 가리키던 기존 바탕화면·앱 폴더 아이콘도 백업 후 연결합니다. 추가 인수가 있는 아이콘, 작업 표시줄·시작 메뉴 항목은 유지합니다. `-SkipExistingShortcuts`로 기존 아이콘 변경을 생략할 수 있습니다.
+
+설치가 끝나면 압축을 푼 폴더는 지워도 됩니다. **설치된 프로그램 폴더는 유지**하세요. 기본 위치는 `%USERPROFILE%\.t3\tools\codex-autosync`입니다. 서명되지 않은 스크립트이므로 Windows 안내가 나타날 수 있습니다.
+
+## 양쪽에서 계속 이어쓰기
+
+**같은 PC 환경·같은 원본 대화·같은 Codex 저장 폴더**를 사용합니다. 원격 T3가 해당 PC의 Codex 제공자를 조작하는 구조이며, 독립된 두 기기의 저장소를 합치지는 않습니다.
+
+- **Codex → T3:** Codex 답변 완료 → Codex 종료 → PC T3 바로가기 실행 → 같은 대화에 최신 답변이 표시되면 이어서 작업합니다.
+- **T3 → Codex:** T3 답변 완료 → PC T3 창 닫기 → 서버 종료 후 Codex 재실행 → 원래 대화를 엽니다. 원격 T3 창만 닫으면 PC 서버의 대화 잠금은 남을 수 있습니다.
+
+이 순서를 반복할 수 있습니다. T3에서 직접 진행한 답변은 기본 실시간 연결로 표시되며 5분을 기다리지 않습니다. 동기화 자체는 모델 API를 호출하지 않아 AI 토큰을 사용하지 않습니다. 큰 기록은 읽기·백업 시간이 추가되며, 첫 업그레이드에서는 기록 캐시를 다시 만들 수 있습니다.
+
+이전에는 T3에서 한 번 작업하면 이후 Codex 기록 반영을 중단했습니다. 1.6.0은 대화·턴·메시지 ID와 본문을 확인해 **기존 T3 작업은 보존하고 새 Codex 메시지만 추가**합니다. T3의 Codex 제공자가 자기 답변을 공유 원본에 저장하며, 이 갱신기가 Codex DB에 직접 쓰는 방식은 아닙니다. [상세 조건](docs/LIVE-SYNC.md#continue-in-codex).
+
+## 갱신 범위와 보호 조건
+
+- 기존 T3 프로젝트와 연결되는 누락 Codex 대화를 가져옵니다. 최초에는 첫 메시지와 최근 기록을 합쳐 최대 200개를 표시하고, 이후 한 번에 최대 500개를 대화별로 나눠 추가합니다.
+- 원본 연결을 검증한 완료된 T3 대화도 갱신합니다. T3에서 처음 만든 Codex 대화도 같은 원본 ID가 있으면 처리하지만, Codex 사이드바의 특정 프로젝트에 자동 등록하는 기능은 별개입니다.
+- 진행 중·실패·중단된 T3 실행, 분기·인계·본문 변경·연결 불명확 상태는 보류합니다. 두 앱의 동시 수정을 추측해서 합치지 않습니다.
+- Codex에서 삭제한 프로젝트·대화는 연결이 확인되면 T3에서도 보관해 목록에서 숨깁니다. 본문을 영구 삭제하지 않으며, T3 자체 작업이 있는 대화는 자동 보관에서 보호합니다.
+- 사용자·답변 텍스트를 가져옵니다. 이미지·첨부·도구 활동은 복제하지 않고, 이미 있는 T3 도구 결과는 유지합니다. 누락·압축된 원본이나 지원하지 않는 DB 구조는 건너뜁니다.
+- 변경 전 백업과 무결성 검사를 하고 이벤트·화면 데이터·검색·순서를 함께 반영합니다. Live mode는 검증된 T3 서버의 내부 쓰기 경로를 사용하며, 원래 T3 설치 파일은 수정하지 않습니다.
+
+## 선택 기능과 다른 플랫폼
+
+실행 직전 갱신만 원하면 `Install.cmd -Offline`으로 설치하세요. Live mode가 켜져 있으면 먼저 T3를 닫고 `Disable-Live.cmd`를 실행한 뒤 `-Offline`으로 설치합니다. 이 방식은 검증된 T3 0.1.9/마이그레이션 81과 0.1.14/130을 지원합니다. **Codex 답변 완료 → T3 완전 종료 → Auto Sync 실행**이 필요합니다.
+
+`Enable-Live.cmd`는 Offline 설치에서 Live mode로 전환할 때 계속 사용할 수 있습니다. `-Preview`는 변경 없는 설치 점검, `-NoLaunch`는 GUI를 열지 않는 설치용입니다. 독립 백그라운드 서버, 사용자 지정 경로 등은 [상세 안내](docs/LIVE-SYNC.md)를 참고하세요.
+
+[Linux·macOS 공개 설치본](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview)은 기존 **1.3.0/T3 0.1.9** 기준을 유지합니다. 이번 Windows Live 배포가 포함되지 않습니다. [Linux 안내](docs/LINUX.md) · [macOS 안내](docs/MACOS.md).
+
+## 상태 확인과 복구
+
+기본 상태·백업 폴더는 `%USERPROFILE%\.t3\codex-autosync`입니다.
+
+- `last-live-sync.json`: Live 갱신 결과, 추가 개수와 백업 위치
+- `live-host.json` / `live-host-error.json`: 관리 서버 상태와 시작 오류
+- `last-sync.json` / `sync.log`: Offline 결과와 건너뛴 이유. 로그에는 대화 본문을 넣지 않습니다.
+- `backups/`: 검증한 DB 백업. Live 백업은 최근 20개, Offline·수동 백업은 유지합니다.
+- `source-cache/`: 선택한 대화 텍스트가 담긴 압축 캐시. 공개하지 마세요.
+- `shortcut-backups/`: 변경 전 바로가기
+
+큰 JSONL은 조각으로 읽고 이미지·도구 출력을 제외합니다. 원본 앞부분이 바뀌지 않았는지 SHA-256으로 확인하며, 선택 문자열 16MiB·선택 기록과 구조 64MiB 한도를 넘으면 해당 대화를 보류합니다. 복원 전에는 Live mode를 끄고 T3를 완전히 종료하세요. [복구·제거 안내](docs/RECOVERY.md).
+
+## 개발과 상태 보고
+
+실행 코드는 `src/`, 설치·패키징은 `scripts/`, 검사는 `tests/`, 문서는 `docs/`에 있습니다.
 
 ```powershell
 python -m unittest discover -s tests -p "test_*.py" -v
-python scripts/build_package.py --platform all
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Preview
-.\scripts\Install.cmd
+python scripts/build_package.py
+python scripts/verify_live_t3.py 'C:\path\T3 Code (Beta).exe'
+python scripts/verify_codex_handoff.py 'C:\path\T3 Code (Beta).exe' 'C:\path\codex.exe'
 ```
 
-실행 코드는 `src/`, 설치·패키징 스크립트는 `scripts/`, 테스트는 `tests/`, 보조 문서는 `docs/`에 있습니다.
+대화 검사는 격리된 저장소와 로컬 모의 응답으로 실제 T3·Codex 엔진의 반복 이어쓰기, 중복 방지, 새 T3 대화, 두 클라이언트를 확인합니다. 실제 원격 기기나 Codex 데스크톱 GUI 검증과는 구분합니다. [검증 상세](docs/VERIFICATION.md).
 
-`config.json`에는 T3 실행 파일, T3/Codex 데이터 폴더와 결과 저장 폴더를 지정합니다.
-설치 프로그램은 `T3CODE_HOME`과 `CODEX_HOME`을 우선 사용하며, 지정하지 않으면 사용자 폴더의 `.t3`와 `.codex`를 사용합니다.
-T3 업데이트 후 DB 구조가 바뀌면 호환성을 재검증해야 합니다.
-
-구현 시 로컬 설치본의 `AgentSessionImporter` 이벤트 형식과 Codex JSONL 기록 형식을 확인했습니다.
-
-## 라이선스와 상태 확인
-
-MIT 라이선스입니다. T3 코드에서 참고·적용한 스키마와 이벤트 형식의 저작권 고지는 [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md)와 [상위 프로젝트 라이선스](licenses/T3-CODE-MIT.txt)에 보존했습니다.
-갱신 오류가 나면 상태 파일에 오류를 기록한 뒤에도 T3가 열릴 수 있습니다. 갱신 성공 여부는 `last-sync.json`에서 확인하세요.
-로그에는 대화 제목·식별자·개인 경로가 포함될 수 있고 백업에는 대화 DB가 들어 있으므로 공유하기 전에 내용을 확인하세요.
-캐시에도 대화 본문이 있으므로 공개하지 마세요. 갱신기가 종료된 상태에서 캐시만 지우면 다음 실행에 원본에서 다시 만듭니다.
+문제 보고에는 OS, T3 버전, DB 마이그레이션과 민감 정보를 뺀 오류·상태만 포함하세요. 대화 DB·원본·인증 정보는 올리지 마세요. T3 Tools·OpenAI와 관계없는 커뮤니티 도구이며 MIT 라이선스입니다. [라이선스](LICENSE) · [외부 코드 고지](docs/THIRD_PARTY_NOTICES.md).

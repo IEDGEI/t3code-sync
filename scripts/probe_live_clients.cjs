@@ -23,13 +23,13 @@ async function main(){
           ws.send(JSON.stringify({_tag:'Ack',requestId:m.requestId}));
           states[i].ready=true;
         }
-        if(raw.includes('Live followup answer'))states[i].updated=true;
+        if(raw.includes(cfg.expectedText ?? 'Live followup answer'))states[i].updated=true;
         if(m._tag==='Exit')fs.writeFileSync(cfg.result+'.error',JSON.stringify(m));
       }
       save();
     });
     await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',()=>reject(Error('WS failed')),{once:true})});
-    ws.send(JSON.stringify({_tag:'Request',id:'1',tag:'orchestration.subscribeThread',payload:{threadId:'import:codex:live-acceptance'},headers:[]}));
+    ws.send(JSON.stringify({_tag:'Request',id:'1',tag:'orchestration.subscribeThread',payload:{threadId:cfg.threadId ?? 'import:codex:live-acceptance'},headers:[]}));
   }
   for(let i=0;i<240;i++){
     if(states.every(s=>s.updated))return;
