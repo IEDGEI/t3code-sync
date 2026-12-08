@@ -1,4 +1,4 @@
-"""Windows background host for the optional, pinned T3 live-sync server."""
+"""Windows host for the optional, pinned T3 live-sync server."""
 import argparse
 import ctypes
 import datetime as dt
@@ -14,10 +14,16 @@ import live_runtime
 
 
 def read_json(path, default=None):
-    try:
-        return json.loads(Path(path).read_text(encoding='utf-8-sig'))
-    except FileNotFoundError:
-        return default
+    # T3 briefly locks/replaces its runtime file during startup on Windows.
+    for attempt in range(20):
+        try:
+            return json.loads(Path(path).read_text(encoding='utf-8-sig'))
+        except FileNotFoundError:
+            return default
+        except (PermissionError, json.JSONDecodeError):
+            if attempt == 19:
+                raise
+            time.sleep(.05)
 
 
 def write_json(path, data):
@@ -63,6 +69,86 @@ def busy(config):
             "('completed','interrupted','failed','cancelled','rolled_back') LIMIT 1").fetchone())
 
 
+def desktop_pids(config):
+    """Visible native windows belonging to this T3 executable (minimized counts).
+
+    Do not watch the launcher's PID: Electron can hand off to an existing app.
+    A headless server and renderer processes have no top-level visible window.
+    Inventory only; this function never closes a window or signals a process.
+    """
+    from ctypes import wintypes as w
+    user = ctypes.WinDLL('user32', use_last_error=True)
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    callback_type = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    user.EnumWindows.argtypes = [callback_type, w.LPARAM]
+    user.EnumWindows.restype = w.BOOL
+    user.IsWindowVisible.argtypes = [w.HWND]
+    user.IsWindowVisible.restype = w.BOOL
+    user.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
+    kernel.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+    kernel.OpenProcess.restype = w.HANDLE
+    kernel.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
+    kernel.QueryFullProcessImageNameW.restype = w.BOOL
+    kernel.CloseHandle.argtypes = [w.HANDLE]
+    candidates = {pid for pid, name in a._windows_processes()
+                  if name.casefold() == Path(config['t3_exe']).name.casefold()}
+    visible = set()
+
+    @callback_type
+    def visit(window, _):
+        if user.IsWindowVisible(window):
+            pid = w.DWORD()
+            user.GetWindowThreadProcessId(window, ctypes.byref(pid))
+            if pid.value in candidates:
+                visible.add(pid.value)
+        return True
+
+    if not user.EnumWindows(visit, 0):
+        raise a.SyncError('Cannot inspect T3 windows; keeping the server running.')
+    target = os.path.normcase(os.path.realpath(config['t3_exe']))
+    result = set()
+    for pid in visible:
+        handle = kernel.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
+        if not handle:
+            if not alive(pid):
+                continue  # Window closed while inventory was collected.
+            raise a.SyncError('Cannot identify a T3 window; keeping the server running.')
+        try:
+            size = w.DWORD(32768)
+            path = ctypes.create_unicode_buffer(size.value)
+            if not kernel.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)):
+                if not alive(pid):
+                    continue
+                raise a.SyncError('Cannot identify a T3 window; keeping the server running.')
+            if os.path.normcase(os.path.realpath(path.value)) == target:
+                result.add(pid)
+        finally:
+            kernel.CloseHandle(handle)
+    return result
+
+
+class DesktopLifetime:
+    """Wait for startup, then stop after the last window closes and T3 is idle."""
+    def __init__(self, started):
+        self.started = started
+        self.seen = False
+        self.absent_since = None
+
+    def should_stop(self, pids, now):
+        if pids is None:  # Unknown inventory must never count as a closed app.
+            self.absent_since = None
+            return False
+        if pids:
+            self.seen = True
+            self.absent_since = None
+            return False
+        if not self.seen:
+            return now - self.started >= 90
+        if self.absent_since is None:
+            self.absent_since = now
+        return now - self.absent_since >= 3
+
+
 def serve(config, config_path):
     state = Path(config['state_dir'])
     state.mkdir(parents=True, exist_ok=True)
@@ -81,32 +167,55 @@ def serve(config, config_path):
             env=environment(config, config_path), cwd=str(Path(config['t3_exe']).parent),
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             creationflags=subprocess.CREATE_NO_WINDOW)
-        deadline = time.monotonic() + 60
-        while time.monotonic() < deadline and process.poll() is None:
-            if runtime(config).get('pid') == process.pid:
-                break
-            time.sleep(.2)
-        else:
+        try:
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline and process.poll() is None:
+                if runtime(config).get('pid') == process.pid:
+                    break
+                time.sleep(.2)
+            else:
+                raise a.SyncError('Background T3 startup failed. Check the port and the T3 server logs.')
+        except Exception:
             if process.poll() is None:
                 process.terminate()
                 process.wait(timeout=20)
-            raise a.SyncError('Background T3 startup failed. Check the port and the T3 server logs.')
-        write_json(state / 'live-host.json', dict(status='running', hostPid=os.getpid(), serverPid=process.pid,
-            startedAt=dt.datetime.now(dt.timezone.utc).isoformat(), port=config['live_port']))
+            raise
+        lifetime = config.get('live_host_lifetime', 'background')
+        monitor = DesktopLifetime(time.monotonic()) if lifetime == 'desktop' else None
+        host_state = dict(status='running', hostPid=os.getpid(), serverPid=process.pid,
+            startedAt=dt.datetime.now(dt.timezone.utc).isoformat(), port=config['live_port'], lifetime=lifetime)
+        write_json(state / 'live-host.json', host_state)
+        reason = 'server_exited'
         while process.poll() is None:
-            if stop.exists():
-                stop.unlink()
+            auto_stop = False
+            if monitor:
+                try:
+                    auto_stop = monitor.should_stop(desktop_pids(config), time.monotonic())
+                    warning = None
+                except (OSError, a.SyncError):
+                    monitor.should_stop(None, time.monotonic())
+                    warning = 'Window monitoring unavailable; the server is being kept running.'
+                if host_state.get('monitorWarning') != warning:
+                    host_state['monitorWarning'] = warning
+                    write_json(state / 'live-host.json', host_state)
+            requested = stop.exists()
+            if requested or auto_stop:
+                if requested:
+                    stop.unlink(missing_ok=True)
                 if busy(config):
-                    write_json(state / 'live-stop-result.json', dict(stopped=False, reason='T3 has an active run. Finish it before stopping.'))
+                    if requested:
+                        write_json(state / 'live-stop-result.json', dict(stopped=False, reason='T3 has an active run. Finish it before stopping.'))
                 else:
-                    # Only our own child handle is terminated, after the user
-                    # requests maintenance and all T3 runs have finished.
+                    # Only our child handle, never another T3/Codex process.
                     process.terminate()
                     process.wait(timeout=20)
-                    write_json(state / 'live-stop-result.json', dict(stopped=True))
+                    reason = 'requested' if requested else 'desktop_closed' if monitor.seen else 'desktop_start_timeout'
+                    if requested:
+                        write_json(state / 'live-stop-result.json', dict(stopped=True))
                     break
             time.sleep(1)
-        write_json(state / 'live-host.json', dict(status='stopped', hostPid=os.getpid(), exitCode=process.returncode))
+        write_json(state / 'live-host.json', dict(status='stopped', hostPid=os.getpid(), exitCode=process.returncode,
+            reason=reason, lifetime=lifetime))
 
 
 def start(config, config_path):
@@ -145,6 +254,8 @@ def stop(config):
             if not result['stopped']:
                 raise a.SyncError(result['reason'])
             return
+        if not own_host(config):
+            return  # Desktop-close shutdown won the race with this request.
         time.sleep(.2)
     raise a.SyncError('The host did not acknowledge the stop request.')
 

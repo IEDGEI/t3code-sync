@@ -1,6 +1,6 @@
 # Recovery and removing auto-sync
 
-**Live mode:** first finish active T3 work, close its desktop window, and run `Disable-Live.cmd`. Closing a client window or starting the original executable alone does not stop the live background host. Follow [Live sync recovery](LIVE-SYNC.md#status-and-recovery) before restoring a database. Live backups are named `statev2-before-live-*.sqlite`; the restore steps below also apply to them. Live settings, including `auto_archive`, are in the installed `live-mode/config.json`.
+**Live mode:** first finish active T3 work, close its desktop window, and run `Disable-Live.cmd`. In 1.5.1 desktop mode, closing the last host-PC T3 window stops the server once T3 work finishes. Closing only a remote client does not stop it; 1.5.0 and explicit background mode also keep running independently. Follow [Live sync recovery](LIVE-SYNC.md#status-and-recovery) before restoring a database. Live backups are named `statev2-before-live-*.sqlite`; the restore steps below also apply to them. Live settings, including `auto_archive`, are in the installed `live-mode/config.json`.
 
 ## Automatic archiving
 

@@ -1,9 +1,13 @@
 """Live plans must be read-only, bounded, and retain offline reconciliation rules."""
 import json
+import importlib.util
+import os
 from pathlib import Path
 import shutil
 import sqlite3
 import subprocess
+import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -11,8 +15,106 @@ import test_latest_schema as fixtures
 from test_autosync import record, terminal
 import live_worker
 import live_runtime
+import live_host
 
 a = fixtures.a
+
+
+class DesktopLifetimeTests(unittest.TestCase):
+    def test_runtime_file_retries_a_short_windows_sharing_lock(self):
+        with patch.object(Path, 'read_text', side_effect=[PermissionError('sharing lock'), '{"pid":123}']), \
+             patch.object(live_host.time, 'sleep'):
+            self.assertEqual(live_host.read_json(Path('runtime.json')), {'pid': 123})
+
+    def test_startup_waits_for_a_window_but_does_not_leave_an_orphan(self):
+        monitor = live_host.DesktopLifetime(100)
+        self.assertFalse(monitor.should_stop(set(), 189))
+        self.assertTrue(monitor.should_stop(set(), 190))
+
+    def test_close_waits_for_last_window_and_ignores_launcher_pid(self):
+        monitor = live_host.DesktopLifetime(0)
+        self.assertFalse(monitor.should_stop({12, 15}, 1))
+        self.assertFalse(monitor.should_stop({15}, 100))
+        self.assertFalse(monitor.should_stop(set(), 101))
+        self.assertTrue(monitor.should_stop(set(), 104))
+        # An active T3 run can defer shutdown; reopening cancels the stop.
+        self.assertFalse(monitor.should_stop({22}, 105))
+        self.assertFalse(monitor.should_stop(set(), 106))
+        self.assertTrue(monitor.should_stop(set(), 109))
+
+    def test_inventory_failure_does_not_mean_desktop_closed(self):
+        monitor = live_host.DesktopLifetime(0)
+        monitor.should_stop({12}, 1)
+        self.assertFalse(monitor.should_stop(set(), 10))
+        self.assertFalse(monitor.should_stop(None, 100))
+        self.assertFalse(monitor.should_stop(set(), 101))
+        self.assertTrue(monitor.should_stop(set(), 104))
+
+    def test_host_defers_closed_window_shutdown_until_t3_work_finishes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            config = dict(state_dir=folder, t3_home=folder, t3_exe='T3.exe', live_sync=True,
+                          live_host_lifetime='desktop', live_port=12345)
+            live_host.write_json(state / 'userdata/desktop-settings.json', dict(localEnvironmentEnabled=False))
+
+            class Child:
+                pid = 123456
+                returncode = None
+                def poll(self): return self.returncode
+                def terminate(self): self.returncode = 1
+                def wait(self, timeout): return self.returncode
+
+            child = Child()
+            observations = iter([{77}, set(), set(), set(), set(), set()])
+            with patch.object(live_host, 'alive', return_value=False), \
+                 patch.object(live_host, 'runtime', return_value={'pid': child.pid}), \
+                 patch.object(live_runtime, 'validate', return_value=state / 'server.mjs'), \
+                 patch.object(live_host, 'environment', return_value={}), \
+                 patch.object(subprocess, 'CREATE_NO_WINDOW', 0, create=True), \
+                 patch.object(subprocess, 'Popen', return_value=child), \
+                 patch.object(live_host, 'desktop_pids', side_effect=lambda _: next(observations)), \
+                 patch.object(live_host.time, 'monotonic', side_effect=range(100)), \
+                 patch.object(live_host.time, 'sleep'), \
+                 patch.object(live_host, 'busy', side_effect=[True, False]) as active:
+                live_host.serve(config, state / 'config.json')
+            self.assertEqual(active.call_count, 2)
+            self.assertEqual(live_host.read_json(state / 'live-host.json')['reason'], 'desktop_closed')
+            self.assertIsNotNone(child.returncode)
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Native Windows window lifetime')
+    def test_native_windows_minimize_close_and_hidden_process(self):
+        import ctypes
+        from ctypes import wintypes as w
+        user = ctypes.WinDLL('user32', use_last_error=True)
+        user.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, w.HWND, w.HMENU, w.HINSTANCE, w.LPVOID]
+        user.CreateWindowExW.restype = w.HWND
+        user.ShowWindow.argtypes = [w.HWND, ctypes.c_int]
+        user.DestroyWindow.argtypes = [w.HWND]
+        windows = []
+        child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'],
+                                 creationflags=subprocess.CREATE_NO_WINDOW)
+        config = dict(t3_exe=sys.executable)
+        try:
+            for _ in range(2):
+                # Small synthetic windows owned by this test, never a user's T3.
+                window = user.CreateWindowExW(0x08000080, 'STATIC', 'T3 lifecycle test',
+                    0x10000000, 0, 0, 1, 1, None, None, None, None)
+                self.assertTrue(window)
+                windows.append(window)
+            self.assertIn(os.getpid(), live_host.desktop_pids(config))
+            self.assertNotIn(child.pid, live_host.desktop_pids(config))
+            user.DestroyWindow(windows.pop())
+            self.assertIn(os.getpid(), live_host.desktop_pids(config))
+            user.ShowWindow(windows[0], 6)  # Minimized is still open.
+            self.assertIn(os.getpid(), live_host.desktop_pids(config))
+            user.DestroyWindow(windows.pop())
+            self.assertNotIn(os.getpid(), live_host.desktop_pids(config))
+        finally:
+            for window in windows:
+                user.DestroyWindow(window)
+            child.terminate()
+            child.wait(timeout=10)
 
 
 class LivePlanTests(unittest.TestCase):
@@ -28,6 +130,27 @@ class LivePlanTests(unittest.TestCase):
         self.state = self.home / 'codex-autosync'
         self.state.mkdir()
         self.config = dict(t3_home=str(self.home), codex_home=str(self.f.codex), state_dir=str(self.state))
+
+    def test_live_upgrade_preserves_pairing_port_and_prepares_new_defaults_without_activation(self):
+        filename = Path(__file__).resolve().parents[1] / 'scripts/live_setup.py'
+        spec = importlib.util.spec_from_file_location('live_setup_test', filename)
+        setup = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(setup)
+        original = self.f.root / 'installed/config.json'
+        config = dict(self.config, t3_exe=str(self.f.root / 'T3.exe'))
+        live_host.write_json(original, config)
+        target = original.parent / 'live-mode/config.json'
+        live_host.write_json(target, dict(config, live_port=54976, live_interval_seconds=30))
+        baseline = original.read_bytes()
+        with patch.object(live_host, 'own_host', return_value=None), \
+             patch.object(live_runtime, 'read_module'), patch.object(live_runtime, 'prepare'):
+            result = setup.prepare(original)
+        saved = live_host.read_json(result)
+        self.assertEqual(saved['live_port'], 54976)
+        self.assertEqual(saved['live_interval_seconds'], 300)
+        self.assertEqual(saved['live_host_lifetime'], 'desktop')
+        self.assertEqual(original.read_bytes(), baseline)
+        self.assertFalse((self.home / 'userdata/desktop-settings.json').exists())
 
     def test_completed_append_plan_has_verified_backup_without_database_writes(self):
         before = self.database.read_bytes()

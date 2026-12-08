@@ -1,5 +1,13 @@
 # Release verification
 
+## 1.5.1 Windows desktop lifetime and five-minute checks
+
+Local validation on 2026-12-08 (KST), Windows Python 3.9 / Node 24.15: **136 discovered tests, 111 passed, 25 other-platform skips**. New coverage verifies native visible/minimized windows, a hidden process being excluded, multiple windows, last-window shutdown, reopening during a deferred stop, active T3 runs delaying shutdown, unavailable window inventory, startup grace, transient runtime-file sharing locks, and preparation preserving the existing pairing port while selecting a 300-second desktop lifetime configuration without activation.
+
+The official Windows x64 T3 0.1.14 server passed the isolated two-client acceptance again: live delivery without reconnecting or restarting the server, duplicate prevention, another chat import, two chat archives and one project archive, retained messages, database integrity and owned-host stop. The acceptance test deliberately uses a short 5-second interval; released setup defaults to 300 seconds. No model turn is started by these checks.
+
+An actual PC T3 window was closed through its normal Close control; the supervisor recorded `desktop_closed` and its server stopped. Reopening the existing desktop shortcut started a new server and one T3 window on the same port. The installed PC configuration was changed to 300 seconds and the idle server restarted to load it. Windows CI repeats the automated checks on Python 3.9 and 3.12; shared Linux/macOS regression checks do not certify Live mode on those platforms. A second physical device's network/account setup remains outside this verification.
+
 ## 1.5.0 Windows live mode
 
 Local validation on 2026-12-08 (KST) uses the official Windows x64 T3 0.1.14 Electron server, a private pinned server copy and disposable data. `scripts/verify_live_t3.py` starts the hidden background host, reuses it on a second start, connects two authenticated WebSocket clients, appends a completed Codex reply and observes both clients receive it without reconnecting. It then verifies no duplicates, imports another chat, archives two removed chats and their project, preserves all twelve messages, checks database integrity, and stops only the test host. No model turn is started.

@@ -3,7 +3,8 @@ param(
     [string]$PythonExe,
     [switch]$PrepareOnly,
     [switch]$Disable,
-    [switch]$SkipPairing
+    [switch]$SkipPairing,
+    [switch]$Background
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'shortcut.ps1')
@@ -33,7 +34,8 @@ if ($Disable) {
     Write-Output 'Live mode is disabled. Close and reopen T3 using your original shortcut.'
     exit 0
 }
-$result = & $PythonExe $setup prepare --config $ConfigPath
+$lifetime = if ($Background) { 'background' } else { 'desktop' }
+$result = & $PythonExe $setup prepare --config $ConfigPath --lifetime $lifetime
 if ($LASTEXITCODE -ne 0) { throw ($result -join "`n") }
 if ($PrepareOnly) { $result; exit 0 }
 $result = & $PythonExe $setup activate --config $liveConfig
@@ -42,11 +44,23 @@ $config = Get-Content -LiteralPath $liveConfig -Raw -Encoding UTF8 | ConvertFrom
 $pythonw = Join-Path (Split-Path -Parent $config.python_exe) 'pythonw.exe'
 $folder = Split-Path -Parent $liveConfig
 $script = Join-Path $folder 'live_host.py'
-[T3Sync.Shortcuts]::Save($startup, $pythonw, ('"' + $script + '" --start'), $folder, $config.t3_exe)
+if ($Background) {
+    [T3Sync.Shortcuts]::Save($startup, $pythonw, ('"' + $script + '" --start'), $folder, $config.t3_exe)
+} elseif (Test-Path -LiteralPath $startup -PathType Leaf) {
+    $current = Read-T3Shortcut $startup
+    if ($current.Arguments.Contains($script)) { Remove-Item -LiteralPath $startup }
+}
 [T3Sync.Shortcuts]::Save($desktop, $pythonw, ('"' + $script + '" --open'), $folder, $config.t3_exe)
 if (-not $SkipPairing) {
     & $PythonExe $script --config $liveConfig --pair-desktop
     if ($LASTEXITCODE -ne 0) { throw 'Host started, but desktop pairing needs to be retried. See docs/LIVE-SYNC.md.' }
+} elseif (-not $Background) {
+    & $PythonExe $script --config $liveConfig --open
+    if ($LASTEXITCODE -ne 0) { throw 'Could not open the desktop. See live-host-error.json.' }
 }
-Write-Output 'Live host enabled. It starts at Windows sign-in and stays running when the T3 window closes.'
+if ($Background) {
+    Write-Output 'Live host enabled. It starts at Windows sign-in and stays running when the T3 window closes.'
+} else {
+    Write-Output 'Live host enabled. Open T3 through the desktop shortcut to start it; closing the last T3 window stops it once T3 work finishes.'
+}
 Write-Output 'Connect the laptop to this same host using the same T3 Connect account. See docs/LIVE-SYNC.md.'

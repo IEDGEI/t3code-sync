@@ -1,8 +1,10 @@
 # t3code-sync — T3 Codex 자동 갱신
 
-**1.5.0 Windows 미리보기에는 실행 중 자동 갱신을 선택 기능으로 추가했습니다.** `Install.cmd` 설치 후 T3를 한 번 완전히 종료하고 `Enable-Live.cmd`를 실행하세요. Codex 답변이 끝나면 백그라운드 서버가 갱신하고, 같은 PC 환경에 연결된 여러 T3에 반영합니다. 매번 창을 재시작할 필요가 없습니다. 각 기기에서 같은 T3 Connect 계정과 PC 환경을 선택하세요. **원본 PC는 켜져 있어야 하며, Live mode는 Windows x64 T3 0.1.14만 지원합니다.** [설정·연결·복구 안내](docs/LIVE-SYNC.md).
+**1.5.1 Windows 미리보기에서는 PC T3 창과 자동 갱신 서버가 함께 시작·종료됩니다.** `Install.cmd` 설치 후 T3를 한 번 완전히 종료하고 `Enable-Live.cmd`를 실행하세요. 서버 시작 시와 이후 **5분(300초) 간격**으로 완료된 Codex 답변을 확인해, 같은 PC 환경에 연결된 여러 T3에 반영합니다. 큰 기록은 처리 시간이 추가됩니다. 각 기기에서 같은 T3 Connect 계정과 PC 환경을 선택하세요. **Live mode는 Windows x64 T3 0.1.14만 지원합니다.** [설정·업데이트·복구 안내](docs/LIVE-SYNC.md).
 
 아래 설명은 기본 **실행 전 갱신** 방식입니다. `Install.cmd`만 실행하면 Live mode는 켜지지 않습니다.
+
+바탕화면의 **T3 Code (Live Sync)** 또는 연결된 **Auto Sync**로 PC T3를 켜 두고 절전을 해제하세요. 마지막 PC T3 창을 닫으면 서버와 원격 연결도 종료됩니다. T3 자체 작업이 진행 중이면 완료 후 종료하며, 최소화하면 계속 동작합니다. **T3에서 직접 진행하는 대화는 5분을 기다리지 않고 바로 표시됩니다.** 창과 무관하게 유지되는 서버는 `-Background` 옵션으로 선택할 수 있습니다. 기존 1.5.0 Live mode 사용자는 [업데이트 순서](docs/LIVE-SYNC.md#install-and-connect)를 따라야 하며, `Install.cmd`만으로 실행 중인 Live 서버가 교체되지는 않습니다.
 
 **1.4.0은 Codex에서 삭제한 프로젝트·대화를 T3에서도 자동 보관하고, 다른 대화의 밀린 기록 때문에 새 답변 갱신이 뒤로 밀리는 문제를 보완합니다.** 검증된 **0.1.9 / 마이그레이션 81**, **0.1.14 / 마이그레이션 130** DB 구조를 지원하며, 다른 구조에서는 쓰기를 차단합니다. T3 업데이트 후 갱신이 멈췄다면 새 Windows ZIP을 내려받아 `Install.cmd`를 다시 실행하세요. 설치·데이터 경로를 직접 지정했다면 기존 경로를 다시 지정하세요. 이후 Codex의 최종 답변이 끝나면 T3를 완전히 종료하고 **T3 Code (Auto Sync)**로 실행합니다.
 
@@ -12,7 +14,7 @@ T3에서 새로 진행한 활동이 없고 Codex 원본·프로젝트가 일치�
 
 공개된 Linux·macOS 패키지는 1.3.0이며 T3 0.1.9에서 검증되었습니다. 이번 최신 T3 실환경 검증은 Windows 대상입니다. [검증 범위](docs/VERIFICATION.md)를 확인하세요. T3 Tools 및 OpenAI와 무관한 독립 커뮤니티 도구입니다.
 
-[Windows 다운로드](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.5.0-preview) · [Linux / macOS 다운로드](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview) · [Linux 상세 안내](docs/LINUX.md) · [macOS 상세 안내](docs/MACOS.md) · [English](README.md) · [복구 및 제거](docs/RECOVERY.md)
+[Windows 다운로드](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.5.1-preview) · [Linux / macOS 다운로드](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview) · [Linux 상세 안내](docs/LINUX.md) · [macOS 상세 안내](docs/MACOS.md) · [English](README.md) · [복구 및 제거](docs/RECOVERY.md)
 
 ## Windows 설치
 
@@ -30,7 +32,7 @@ T3에서 이어서 작업한 대화는 보존합니다. 이런 대화나 T3 자�
 
 1. Python 3.9 이상과 Node.js 22.13 이상을 설치하고, T3와 Codex를 한 번 실행합니다.
 2. T3에 대상 프로젝트를 추가합니다. 같은 프로젝트에 속한 누락 대화는 자동으로 가져옵니다.
-3. [설치 ZIP](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.5.0-preview)의 압축을 풀고 `Install.cmd`를 실행합니다. **바탕화면에 T3 Code (Auto Sync) 바로가기가 자동 생성됩니다. 직접 만들 필요가 없습니다.**
+3. [설치 ZIP](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.5.1-preview)의 압축을 풀고 `Install.cmd`를 실행합니다. **바탕화면에 T3 Code (Auto Sync) 바로가기가 자동 생성됩니다. 직접 만들 필요가 없습니다.**
 4. **Codex의 최종 답변이 완료된 뒤**, T3를 완전히 종료하고 바탕화면의 **T3 Code (Auto Sync)**로 다시 실행합니다.
 
 설치 프로그램은 T3·Python·Node.js 위치와 T3 데이터 호환성을 확인합니다. 런타임을 자동으로 다운로드하지 않습니다.

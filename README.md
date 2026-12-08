@@ -1,10 +1,12 @@
 # t3code-sync
 
-**1.5.0 Windows preview adds optional live sync:** run `Install.cmd`, fully close T3 once, then run `Enable-Live.cmd`. A background server updates connected T3 clients after completed Codex replies, without window restarts. Select the same host through T3 Connect on each device. The host PC must stay awake. Live mode is pinned to Windows x64 T3 0.1.14. [Setup and recovery](docs/LIVE-SYNC.md).
+**1.5.1 Windows preview: live sync starts and stops with the PC T3 window.** Run `Install.cmd`, fully close T3 once, then run `Enable-Live.cmd`. The server checks completed Codex replies on startup and every **5 minutes (300 seconds)**, and updates clients connected to the same PC through T3 Connect. Large histories need additional processing time. Live mode is pinned to Windows x64 T3 0.1.14. [Setup, upgrade and recovery](docs/LIVE-SYNC.md).
 
 The instructions below describe the default **sync before launch** mode; `Install.cmd` alone does not enable live mode.
 
-[한국어 안내](README.ko.md) · [Windows download](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.5.0-preview) · [Linux / macOS downloads](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview) · [Linux guide](docs/LINUX.md) · [macOS guide](docs/MACOS.md) · [Recovery](docs/RECOVERY.md)
+Open **T3 Code (Live Sync)** or a connected **Auto Sync** shortcut and keep the PC awake. Closing its last T3 window stops the server and remote connections once active T3 work finishes; minimizing keeps it running. Chats run directly in T3 use its normal live connection and do not wait for the 5-minute Codex check. The independent background mode remains available with `-Background`. Existing 1.5.0 live installations need the [live-mode upgrade steps](docs/LIVE-SYNC.md#install-and-connect); `Install.cmd` alone does not replace a running live host.
+
+[한국어 안내](README.ko.md) · [Windows download](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.5.1-preview) · [Linux / macOS downloads](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.3.0-preview) · [Linux guide](docs/LINUX.md) · [macOS guide](docs/MACOS.md) · [Recovery](docs/RECOVERY.md)
 
 **1.4.0 automatically archives imported chats and projects removed in Codex, and fixes newer replies waiting behind another chat’s backlog.** It accepts the verified schemas for **0.1.9 / migration 81** and **0.1.14 / migration 130**. Other schemas are rejected before writing. If an older updater stopped syncing after a T3 update, download the new Windows ZIP and rerun `Install.cmd` (reuse your custom install/data paths if applicable). Then wait for Codex's final reply, fully exit T3 and reopen it through **T3 Code (Auto Sync)**.
 
@@ -41,7 +43,7 @@ Requirements:
 
 **Use Node.js 24.15 or newer for the tested runtime.** A version number alone is insufficient: stock Node 22.13 lacks FTS5 and is rejected by the installer's capability check.
 
-1. Download **T3-Codex-AutoSync-Windows.zip** from the [preview release](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.5.0-preview).
+1. Download **T3-Codex-AutoSync-Windows.zip** from the [preview release](https://github.com/IEDGEI/t3code-sync/releases/tag/v1.5.1-preview).
 2. Extract the archive, then run **Install.cmd**. Review the source before running it. Windows may display a warning because these scripts are unsigned.
 3. The installer finds the local executables, checks the database schema, and **automatically creates a desktop shortcut named T3 Code (Auto Sync)**. You do not need to create it yourself. It does not download dependencies or modify the T3 database.
 4. **Wait for Codex to finish its final reply**, fully exit T3, then reopen it using **T3 Code (Auto Sync)** from the desktop.

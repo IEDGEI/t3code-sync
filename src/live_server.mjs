@@ -21,7 +21,7 @@ export function start(ctx) {
   return fx.gen(function* () {
     const config=yield* fx.tryPromise(() => fs.readFile(configPath,'utf8').then(s=>JSON.parse(s.replace(/^\uFEFF/,''))));
     if (!config.live_sync || !config.python_exe) return;
-    const interval=Math.max(5,Number(config.live_interval_seconds)||30);
+    const interval=Math.max(5,Number(config.live_interval_seconds)||300);
     let lastStamp=null;
     let lastCheck=0;
     let stage='startup';

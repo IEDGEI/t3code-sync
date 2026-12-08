@@ -16,7 +16,7 @@ FILES = ('autosync.py', 'transcripts.py', 'writer.cjs', 'live_worker.py',
          'live_server.mjs', 'live_runtime.py', 'live_host.py')
 
 
-def prepare(config_path):
+def prepare(config_path, lifetime='desktop'):
     config = host.read_json(config_path)
     destination = config_path.parent / 'live-mode'
     if (destination / 'config.json').exists() and host.own_host(host.read_json(destination / 'config.json')):
@@ -28,11 +28,15 @@ def prepare(config_path):
     destination.mkdir(parents=True, exist_ok=True)
     for name in FILES:
         shutil.copyfile(ROOT / 'src' / name, destination / name)
-    config.update(live_sync=True, python_exe=sys.executable, live_interval_seconds=30,
+    previous = host.read_json(destination / 'config.json', {})
+    config.update(live_sync=True, python_exe=sys.executable, live_interval_seconds=300, live_host_lifetime=lifetime,
                   live_runtime_dir=str(destination / 'runtime'), live_original_config=str(config_path.resolve()))
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1', 0))
-        config['live_port'] = sock.getsockname()[1]
+    if type(previous.get('live_port')) is int and 0 < previous['live_port'] < 65536:
+        config['live_port'] = previous['live_port']  # Preserve desktop pairing on upgrades.
+    else:
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            config['live_port'] = sock.getsockname()[1]
     live_runtime.prepare(config['t3_exe'], destination / 'runtime')
     host.write_json(destination / 'config.json', config)
     return destination / 'config.json'
@@ -98,11 +102,13 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('prepare', 'activate', 'revert'))
     parser.add_argument('--config', type=Path, required=True)
+    parser.add_argument('--lifetime', choices=('desktop', 'background'), default='desktop')
     args = parser.parse_args()
     try:
         if sys.platform != 'win32':
             raise a.SyncError('Live setup currently supports Windows only.')
-        result = globals()[args.action](args.config.resolve())
+        result = (prepare(args.config.resolve(), args.lifetime) if args.action == 'prepare'
+                  else globals()[args.action](args.config.resolve()))
         print(json.dumps({'ok': True, 'config': str(result or args.config)}))
     except Exception as exc:
         print(json.dumps({'ok': False, 'error': str(exc)}))

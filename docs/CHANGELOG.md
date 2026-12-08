@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.1 — Desktop-coupled live host
+
+- Start live sync through the PC desktop shortcut and stop after its last T3 window closes. Minimized windows keep the host alive; active T3 runs defer shutdown until completion. Keep the independent background mode as an explicit option.
+- Check completed Codex replies on startup and every 5 minutes (300 seconds) by default. All clients still connect to the same host; processing large histories can take longer. Native T3 conversations use their normal live connection without waiting for this check.
+- Remove only the updater-owned login startup shortcut in desktop mode, preserve the existing localhost port on preparation, and document the difference from the published 1.5.0 ZIP.
+- Retry transient Windows runtime-file locks during startup and clean up the owned child on failed startup.
+
 ## 1.5.0 — Optional Windows live host
 
 - Add a private pinned T3 0.1.14 server copy and an opt-in Windows background host. Preserve the original T3 installation and offline launch mode.

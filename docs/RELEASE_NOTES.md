@@ -1,34 +1,37 @@
-# 1.5.0 preview — Windows live Codex sync
+# 1.5.1 preview — Windows desktop lifetime and 5-minute Codex sync
 
-Codex 답변이 완료되면 T3를 매번 재시작하지 않아도 연결된 화면이 갱신됩니다. Codex 기록이 있는 Windows PC에 백그라운드 T3 서버를 두고, 다른 T3 클라이언트가 같은 서버를 보도록 하는 선택 기능입니다.
+PC T3를 켜면 서버도 시작되고, 마지막 PC T3 창을 닫으면 서버도 종료됩니다. 완료된 Codex 답변 확인 간격은 **5분(300초)**입니다. 서버 시작 시에도 한 번 확인합니다. T3에서 직접 진행하는 대화는 이 간격과 관계없이 연결된 화면에 바로 표시됩니다.
 
-## 적용 방법
+## 새로 적용하기
 
 1. **T3-Codex-AutoSync-Windows.zip**을 내려받아 압축을 풀고 `Install.cmd`를 실행합니다.
-2. PC의 T3를 한 번 완전히 종료한 뒤 **Enable-Live.cmd**를 실행합니다.
-3. 생성된 **T3 Code (Live Sync)**에서 처음 연결을 완료합니다. Windows 로그인 시 서버가 자동 시작되고, T3 창을 닫아도 유지됩니다.
-4. PC와 다른 기기의 T3에서 같은 **T3 Connect 계정**으로 로그인하고 **Codex가 있는 PC 환경**을 선택합니다.
+2. PC T3를 완전히 종료한 뒤 `Enable-Live.cmd`를 실행합니다.
+3. 바탕화면의 **T3 Code (Live Sync)** 또는 연결된 **Auto Sync**로 PC T3를 켭니다.
+4. 다른 기기에서는 같은 T3 Connect 계정으로 로그인하고 **이 PC의 환경**을 선택합니다.
 
-PC는 켜져 있어야 합니다. 완료된 답변을 기본 30초 간격으로 확인하며, 큰 기록 처리와 백업에는 추가 시간이 걸릴 수 있습니다. 원본 PC의 T3 창이나 원격 T3를 매번 재시작하지 않아도 됩니다. `Install.cmd`만 실행하면 종전 실행 전 갱신 방식이 유지됩니다. [상세 설정·복구 안내](https://github.com/IEDGEI/t3code-sync/blob/main/docs/LIVE-SYNC.md).
+PC와 T3를 켜 두어야 합니다. 최소화하면 계속 동작하고, 마지막 PC T3 창을 닫으면 원격 연결도 끊깁니다. T3 자체 작업이 진행 중이면 완료 후 서버를 종료합니다. 큰 Codex 기록은 5분 확인 주기 외에 처리·백업 시간이 추가될 수 있습니다. 동기화 자체는 모델을 호출하지 않아 AI 토큰을 사용하지 않습니다.
 
-## 변경점과 원인
+## 기존 Live mode 업데이트
 
-기존 방식은 T3 실행 전에만 로컬 DB를 갱신했습니다. 따라서 원격 기기에서 T3를 다시 열어도 원본 PC의 서버가 계속 실행 중이면 새 Codex 대화가 반영되지 않았습니다. 이번 선택 기능은 T3 서버 내부의 트랜잭션과 이벤트 알림을 사용해 실행 중에도 반영합니다.
+진행 중인 T3 작업 완료 → PC T3 완전 종료 → 새 ZIP의 **Disable-Live.cmd → Install.cmd → Enable-Live.cmd** 순서로 실행합니다. `Install.cmd`만 실행하면 기존 Live 서버가 교체되지 않습니다. 사용자 지정 설치 경로는 [상세 안내](https://github.com/IEDGEI/t3code-sync/blob/main/docs/LIVE-SYNC.md#install-and-connect)를 따르세요.
 
-- 완료된 답변, 누락 대화, 허용된 프로젝트 이동, 삭제된 항목의 자동 보관을 반영합니다.
-- T3에서 이어서 작업한 대화는 보존하며 Codex 원본은 수정하지 않습니다.
-- 실제 T3 설치 파일은 변경하지 않고 별도의 검증된 서버 사본을 사용합니다.
-- 이전 Auto Sync 바로가기도 활성화된 백그라운드 서버로 연결됩니다.
-- `Disable-Live.cmd`로 기존 실행 전 갱신 방식에 돌아갈 수 있습니다. 대화는 삭제하지 않습니다.
-- 최근 Live mode 백업 20개를 유지합니다. 기존 일반 동기화·수동 백업은 유지합니다.
-- 동기화 작업은 모델을 호출하지 않아 AI 토큰이 들지 않습니다.
+기존 연결 포트와 대화·백업은 유지합니다. 이전 버전의 이 도구가 만든 로그인 시 서버 자동 실행 항목을 제거하고, 창과 서버가 함께 실행되도록 전환합니다. 창과 무관하게 서버를 유지하려면 `scripts/live.ps1 -Background`를 사용합니다.
+
+## 변경점
+
+- 실제 T3 창을 확인해 최소화·여러 창·기존 창 재사용을 처리합니다.
+- 마지막 창을 닫은 뒤 약 3초의 대기 후 이 도구가 시작한 서버만 종료합니다. 창 상태를 확인할 수 없으면 서버를 유지합니다.
+- Codex 확인 기본 간격을 5분으로 변경합니다. 직접 진행하는 T3 대화에는 이 지연을 적용하지 않습니다.
+- 업그레이드 시 기존 로컬 연결 포트를 유지합니다.
+- Windows 시작 순간의 runtime 파일 잠금은 잠시 재시도하고, 시작 실패 시 자신이 실행한 서버를 정리합니다.
+- 기존 대화 반영·누락 대화 가져오기·삭제 항목 자동 보관·백업 동작을 유지합니다. T3에서 이어서 작업한 대화는 충돌 방지를 위해 보존합니다.
 
 ## 검증 범위
 
-Live mode는 **Windows x64 T3 0.1.14** 전용 미리보기입니다. 알 수 없는 서버 파일에서는 활성화를 거부합니다. Mac/Linux/Windows ARM의 Live mode 검증을 주장하지 않습니다. Mac/Linux 공개 설치본은 기존 1.3.0을 유지합니다.
+이번 패키지는 **Windows x64 T3 0.1.14** 전용 Live mode 미리보기입니다. 변경된 서버 파일은 호환성 검사를 통과해야 합니다. Mac/Linux 공개 설치본은 기존 1.3.0을 유지하며, 이번 Windows Live mode의 다른 OS 검증을 주장하지 않습니다.
 
-로컬 Windows에서 129개 검사 중 104개 통과, 다른 OS 전용 25개 제외. 공식 T3 서버와 두 개의 인증된 WebSocket 클라이언트를 사용해 재접속 없는 새 메시지 수신, 중복 방지, 새 채팅 가져오기, 두 채팅·프로젝트 보관, 메시지 보존, 백업·DB 무결성 및 백그라운드 서버 시작·재사용·종료를 확인했습니다. 실제 두 번째 기기의 계정·네트워크 연결은 사용 환경에서 확인해야 합니다. [검증 상세](https://github.com/IEDGEI/t3code-sync/blob/main/docs/VERIFICATION.md).
+Windows 로컬 회귀 검사, 최소화·마지막 창 닫기·작업 완료 후 종료·설치 준비 검사, 공식 T3 서버와 두 인증된 WebSocket 클라이언트의 자동 반영 검증을 수행했습니다. 실제 PC T3 창 종료에 따른 서버 종료와 기존 바탕화면 아이콘을 통한 재시작도 확인했습니다. 두 번째 물리 기기의 계정·네트워크 연결은 별도 확인이 필요합니다. [검증 상세](https://github.com/IEDGEI/t3code-sync/blob/main/docs/VERIFICATION.md).
 
 ---
 
-Optional Windows x64 live mode for the pinned T3 0.1.14 desktop server. Run `Install.cmd`, close T3 once, then run `Enable-Live.cmd`. Keep the Codex host PC awake and connect every T3 client to that same host through T3 Connect. Completed replies are committed through T3's own transaction and publication path, without restarting clients. The original T3 installation remains unchanged; `Disable-Live.cmd` restores launch-time syncing. Default installation and existing Mac/Linux packages retain their previous behavior.
+Windows x64 preview for the pinned T3 0.1.14 server. Live mode now starts through the PC T3 shortcut and stops after its last window closes, once active T3 work finishes. Minimized windows keep it running. Completed Codex replies are checked on startup and every **5 minutes (300 seconds)**; native T3 conversations use their normal live connection immediately. Existing live users should finish T3 work, close the PC window, then run **Disable-Live.cmd → Install.cmd → Enable-Live.cmd** from the new ZIP. Pairing ports and conversation data are retained. `-Background` preserves the independent host option. Mac/Linux release assets remain at 1.3.0.
